@@ -14,7 +14,10 @@ export const SYNTHETIC_LABEL = 'DANE SYNTETYCZNE (demo) — nie są to rzeczywis
 export interface SideStats {
   assignedRequests: number;
   totalRequests: number;
+  /** Osobo-minuty z ŻĄDANEGO czasu gry (servedMinutes). */
   assignedPersonMinutes: number;
+  /** Osobo-minuty z DŁUGOŚCI ZAREZERWOWANEGO SLOTU (definicja backendu `validated`); ≥ assignedPersonMinutes. */
+  bookedSlotPersonMinutes: number;
   servedPersons: number;
   preferredFacilityHits: number;
   utilizationExclusive: number;
@@ -41,7 +44,7 @@ export interface BenchmarkReport {
     /** Żądania, którym limit odciął kandydatów (0 = pełne zbiory). */
     truncatedRequests: number;
   };
-  delta: { assignedRequests: number; assignedPersonMinutes: number; servedPersons: number };
+  delta: { assignedRequests: number; assignedPersonMinutes: number; bookedSlotPersonMinutes: number; servedPersons: number };
   assumptions: string[];
   /** Rozszerzenie (integracja): przydziały obu metod — backend niezależnie weryfikuje ich rezerwowalność. */
   assignments?: { optimizer: Assignment[]; fifo: Assignment[] };
@@ -107,6 +110,7 @@ export function runBenchmark(input: OptimizerInput, dataSource: string, now: () 
     delta: {
       assignedRequests: opt.assignedRequests - base.assignedRequests,
       assignedPersonMinutes: opt.assignedPersonMinutes - base.assignedPersonMinutes,
+      bookedSlotPersonMinutes: opt.bookedSlotPersonMinutes - base.bookedSlotPersonMinutes,
       servedPersons: opt.servedPersons - base.servedPersons,
     },
     assumptions: [
@@ -117,7 +121,7 @@ export function runBenchmark(input: OptimizerInput, dataSource: string, now: () 
         ? 'Kandydaci = całe sloty z backendu (EXACT_SLOTS) — każdy przydział odpowiada slotowi przyjmowanemu przez POST /bookings/hold.'
         : 'Kandydaci = starty na siatce 15 min w wolnych oknach (WINDOWS) — analiza hipotetyczna, nie wszystkie przydziały są rezerwowalne.',
       'Optimum udowodnione tylko dla partycji oznaczonych jako provenOptimal i względem zbioru kandydatów.',
-      'Osobo-minuty liczone z żądanego czasu gry (slot może być dłuższy).',
+      'Osobo-minuty: assignedPersonMinutes = żądany czas gry; bookedSlotPersonMinutes = długość zarezerwowanego slotu (definicja backendu). Różnią się, gdy slot jest dłuższy niż żądanie.',
       'Utilization = wykorzystane / wolne minuty po odjęciu szkoły, serwisu i istniejących rezerwacji; CAPACITY liczone osobno w osobo-minutach.',
       'Wynik symulacji nie jest prognozą rzeczywistego wzrostu wykorzystania obiektów.',
     ],
@@ -135,6 +139,7 @@ function stats(input: OptimizerInput, assignments: Assignment[], unassigned: Una
     totalRequests: input.requests.length,
     // osobo-minuty z żądanego czasu gry (slot może być dłuższy niż żądanie)
     assignedPersonMinutes: assignments.reduce((s, a) => s + a.partySize * (a.servedMinutes ?? toMin(a.endAt) - toMin(a.startAt)), 0),
+    bookedSlotPersonMinutes: assignments.reduce((s, a) => s + a.partySize * (toMin(a.endAt) - toMin(a.startAt)), 0),
     servedPersons: assignments.reduce((s, a) => s + a.partySize, 0),
     preferredFacilityHits: assignments.filter((a) => reqs.get(a.requestId)?.preferredFacilityIds.includes(a.facilityId ?? '')).length,
     utilizationExclusive: util.exclusive.ratio,

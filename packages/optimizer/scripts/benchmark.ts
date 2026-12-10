@@ -6,6 +6,7 @@
  * --compare-windows: dodatkowo tryb WINDOWS (siatka 15 min) i ile jego przydziałów NIE jest slotem rezerwowalnym.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { runBenchmark, type BenchmarkReport } from '../src/benchmark.ts';
 import { generateSynthetic, SYNTHETIC_SEED } from '../fixtures/synthetic.ts';
 import type { OptimizerInput } from '../src/types.ts';
@@ -18,9 +19,13 @@ const arg = (name: string) => {
 
 let input: OptimizerInput;
 let source: string;
+/** SHA-256 pliku wejściowego — dowód, że obie strony liczą na identycznym, zamrożonym zbiorze. */
+let inputSha256: string | null = null;
 const file = arg('--input');
 if (file) {
-  const raw = JSON.parse(readFileSync(file, 'utf8')) as OptimizerInput | { input: OptimizerInput; seed?: number; anchorDate?: string; dataSource?: string };
+  const bytes = readFileSync(file);
+  inputSha256 = createHash('sha256').update(bytes).digest('hex');
+  const raw = JSON.parse(bytes.toString('utf8')) as OptimizerInput | { input: OptimizerInput; seed?: number; anchorDate?: string; dataSource?: string };
   if ('input' in raw) {
     input = raw.input;
     source = `eksport seeda (${raw.dataSource ?? '?'}, seed ${raw.seed ?? '?'}, kotwica ${raw.anchorDate ?? '?'}): ${file}`;
@@ -45,7 +50,7 @@ function notBookable(r: BenchmarkReport, inp: OptimizerInput) {
   const count = (list: { resourceId: string; startAt: string; endAt: string }[] = []) => list.filter((a) => !keys.has(`${a.resourceId}|${Date.parse(a.startAt)}|${Date.parse(a.endAt)}`)).length;
   return { optimizer: count(r.assignments?.optimizer), fifo: count(r.assignments?.fifo) };
 }
-const extra: Record<string, unknown> = { notBookable: notBookable(rep, input) };
+const extra: Record<string, unknown> = { inputSha256, notBookable: notBookable(rep, input) };
 if (argv.includes('--compare-windows') && mode === 'EXACT_SLOTS') {
   const winInput = { ...input, options: { ...input.options, slotMode: 'WINDOWS' as const } };
   const win = runBenchmark(winInput, source);
@@ -67,19 +72,20 @@ if (argv.includes('--json')) {
   const o = rep.optimizer;
   const f = rep.fifo;
   const c = rep.conditions;
-  console.log(`\n${rep.label}\nŹródło: ${rep.dataSource}\nOkres: ${rep.period.from} → ${rep.period.to}, partycje (dni): ${rep.partitions}`);
+  console.log(`\n${rep.label}\nŹródło: ${rep.dataSource}${inputSha256 ? `\nSHA-256 wejścia: ${inputSha256}` : ''}\nOkres: ${rep.period.from} → ${rep.period.to}, partycje (dni): ${rep.partitions}`);
   console.log(`Warunki: tryb ${c.slotMode}, ${input.requests.length} żądań, ${input.slots.length} slotów, ${input.resources.length} zasobów; ` +
     `${c.eligibleRequests} żądań z ≥1 kandydatem, ${c.candidatePairs} par żądanie×slot; identyczne zbiory kandydatów: ${c.candidateSetsIdentical ? 'TAK' : 'NIE'}; odcięte: ${c.truncatedRequests}\n`);
   row('', 'ALOKACJA', 'FIFO');
   row('Obsłużone żądania', `${o.assignedRequests}/${o.totalRequests}`, `${f.assignedRequests}/${f.totalRequests}`);
   row('Obsłużeni uczestnicy (osoby)', o.servedPersons, f.servedPersons);
-  row('Osobo-minuty', o.assignedPersonMinutes, f.assignedPersonMinutes);
+  row('Osobo-minuty (żądany czas gry)', o.assignedPersonMinutes, f.assignedPersonMinutes);
+  row('Osobo-minuty (długość slotu)', o.bookedSlotPersonMinutes, f.bookedSlotPersonMinutes);
   row('Trafienia w preferowany obiekt', o.preferredFacilityHits, f.preferredFacilityHits);
   row('Wykorzystanie wolnych slotów (EXCL)', pct(o.utilizationExclusive), pct(f.utilizationExclusive));
   row('Wykorzystanie miejsc (CAPACITY)', pct(o.utilizationCapacity), pct(f.utilizationCapacity));
   row('Czas obliczeń [ms]', o.runtimeMs, f.runtimeMs);
   row('Przydziały nierezerwowalne', (extra.notBookable as any).optimizer, (extra.notBookable as any).fifo);
-  console.log(`\n  Różnica: ${sign(rep.delta.assignedRequests)} żądań, ${sign(rep.delta.servedPersons)} osób, ${sign(rep.delta.assignedPersonMinutes)} osobo-min`);
+  console.log(`\n  Różnica: ${sign(rep.delta.assignedRequests)} żądań, ${sign(rep.delta.servedPersons)} osób, ${sign(rep.delta.assignedPersonMinutes)} osobo-min gry (${sign(rep.delta.bookedSlotPersonMinutes)} osobo-min slotów)`);
   console.log(`  Optymalność: udowodnione optimum w ${o.provenOptimalPartitions}/${rep.partitions} partycjach (dniach)`);
   console.log(`  Nieobsłużone (alokacja): ${JSON.stringify(o.unassignedByReason)}`);
   console.log(`  Nieobsłużone (FIFO):     ${JSON.stringify(f.unassignedByReason)}`);

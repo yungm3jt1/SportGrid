@@ -66,7 +66,7 @@ export function recommendFifo(input: OptimizerInput): Pick<OptimizerResult, 'ass
   const prepared = prepareResources(input);
   const rc = buildCandidates(input, prepared);
   const choice = fifoBaseline(rc, prepared);
-  return { assignments: toAssignments(choice, rc, prepared), unassigned: toUnassigned(choice, rc, prepared) };
+  return { assignments: toAssignments(choice, rc, prepared), unassigned: toUnassigned(choice, rc, prepared, 'FIFO') };
 }
 
 function assertInputSize(input: OptimizerInput): void {
@@ -107,7 +107,7 @@ function toAssignments(choice: Choice, rc: RequestCandidates[], prepared: Prepar
   return out;
 }
 
-function toUnassigned(choice: Choice, rc: RequestCandidates[], prepared: PreparedResource[]): Unassigned[] {
+function toUnassigned(choice: Choice, rc: RequestCandidates[], prepared: PreparedResource[], method: 'OPTIMIZER' | 'FIFO' = 'OPTIMIZER'): Unassigned[] {
   // Odtwarzamy stan przydziałów, aby wskazać, które przydzielone żądania blokują najlepszą opcję.
   const state = new AssignmentState(prepared);
   for (const c of choice) if (c) state.add(c);
@@ -123,8 +123,10 @@ function toUnassigned(choice: Choice, rc: RequestCandidates[], prepared: Prepare
       requestId: r.request.id,
       reason: 'CONFLICT',
       message:
-        `Dopuszczalne terminy (${r.candidates.length}) są zajęte przez inne przydziały — wybrano układ obsługujący ` +
-        `najwięcej grup. Blokujące: ${blockers.join(', ')}.`,
+        method === 'FIFO'
+          ? `Dopuszczalne terminy (${r.candidates.length}) zajęły wcześniejsze zgłoszenia (FIFO, bez planowania naprzód). Blokujące: ${blockers.join(', ')}.`
+          : `Dopuszczalne terminy (${r.candidates.length}) są zajęte przez inne przydziały — wybrano układ obsługujący ` +
+            `najwięcej grup. Blokujące: ${blockers.join(', ')}.`,
     });
   });
   return out;
