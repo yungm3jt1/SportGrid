@@ -25,6 +25,11 @@ import type { BenchmarkReport } from "@sportgrid/optimizer/benchmark";
 export type RecommendResponse = OptimizerResult & {
   /** [v0.2+] ile przydziałów algorytmu odrzucono, bo nie pokrywały się z jednym slotem rezerwacyjnym */
   alignment: AlignmentStats;
+  /**
+   * [v0.2+] Wynik FIFO na IDENTYCZNYM wejściu, wyrównany do slotów tak samo jak wynik główny.
+   * Tylko do porównania w UI (harmonogram „przed/po”) — nie służy do rezerwacji.
+   */
+  baseline: Pick<OptimizerResult, "assignments" | "unassigned">;
 };
 
 export interface AlignmentStats {

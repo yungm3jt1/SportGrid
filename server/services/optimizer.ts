@@ -203,6 +203,7 @@ export async function recommend(
       baselineAssignedPersonMinutes: personMinutes(base.assignments),
     },
     alignment: main.stats,
+    baseline: { assignments: base.assignments, unassigned: base.unassigned },
   };
 }
 
