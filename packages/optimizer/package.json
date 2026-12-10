@@ -36,7 +36,8 @@
     "check": "npm run typecheck && npm test",
     "benchmark": "node scripts/benchmark.ts --synthetic",
     "test:integration": "cd ../.. && vitest run --config packages/optimizer/vitest.integration.config.ts",
-    "benchmark:seed": "node scripts/benchmark.ts --input ../../lib/contracts/fixtures/optimizer-input.json --compare-windows"
+    "benchmark:seed": "node scripts/benchmark.ts --input ../../lib/contracts/fixtures/optimizer-input.json --compare-windows",
+    "illustrative": "node scripts/illustrative.ts"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
