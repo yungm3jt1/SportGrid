@@ -1,0 +1,22 @@
+{
+  "name": "@sportgrid/device-sim",
+  "version": "0.2.0",
+  "private": true,
+  "description": "SPORTGRID — symulator SmartGate (klient device API) + atrapa device API do lokalnego demo.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "mock-api": "node src/mock-main.ts",
+    "test": "node --test \"test/**/*.unit.ts\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check": "npm run typecheck && npm test",
+    "test:integration": "cd ../.. && vitest run --config packages/device-sim/vitest.integration.config.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}
