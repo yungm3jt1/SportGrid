@@ -23,22 +23,20 @@ function lastSeen(iso: string | null, now: number): string {
   return formatDateTime(iso);
 }
 
-export function DeviceCard({ device, facility, zoneName, now }: { device: Device; facility?: Facility; zoneName: string; now: number }) {
+export function DeviceCard({ device, facility, zoneName, now, grouped }: { device: Device; facility?: Facility; zoneName: string; now: number; grouped?: boolean }) {
   const lowBattery = device.batteryPercent != null && device.batteryPercent <= 20;
   const hasSensor = device.capabilities.includes("DOOR_SENSOR");
   return (
     <li
-      className={cn("rounded-lg border bg-surface p-3.5 shadow-card", device.online ? "border-line" : "border-danger/40")}
+      className={cn("min-w-0 rounded-lg border bg-surface p-3.5 shadow-card", device.online ? "border-line" : "border-danger/40")}
       data-testid={`device-${device.id}`}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate font-medium" title={device.name ?? device.id}>
+          <p className="line-clamp-2 font-medium leading-snug" title={device.name ?? device.id}>
             {device.name ?? device.id}
           </p>
-          <p className="truncate text-sm text-ink-muted">
-            {facility?.name ?? device.facilityId} · {zoneName}
-          </p>
+          <p className="truncate text-sm text-ink-muted">{grouped ? `Strefa: ${zoneName}` : `${facility?.name ?? device.facilityId} · ${zoneName}`}</p>
         </div>
         <OnlineBadge online={device.online} />
       </div>
@@ -50,6 +48,26 @@ export function DeviceCard({ device, facility, zoneName, now }: { device: Device
       </div>
       <p className="mt-2 text-xs text-ink-muted">Ostatni kontakt: {lastSeen(device.lastSeenAt, now)}</p>
     </li>
+  );
+}
+
+/** Pasek stanu floty urządzeń — liczby z bieżącej odpowiedzi GET /devices. */
+function DeviceSummary({ devices }: { devices: Device[] }) {
+  const stats = [
+    { label: "Online", value: devices.filter((d) => d.online).length, tone: "text-ok" },
+    { label: "Offline", value: devices.filter((d) => !d.online).length, tone: "text-danger" },
+    { label: "Niska bateria", value: devices.filter((d) => d.batteryPercent != null && d.batteryPercent <= 20).length, tone: "text-warn" },
+    { label: "Drzwi otwarte (czujnik)", value: devices.filter((d) => d.capabilities.includes("DOOR_SENSOR") && d.doorState === "OPEN").length, tone: "text-warn" },
+  ];
+  return (
+    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-4" data-testid="device-summary">
+      {stats.map((s) => (
+        <div key={s.label} className="bg-surface px-4 py-3">
+          <dt className="text-sm text-ink-muted">{s.label}</dt>
+          <dd className={cn("text-2xl font-semibold tabular", s.value ? s.tone : "text-ink")}>{s.value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -73,14 +91,41 @@ export function DevicesPanel({ facilities, pollMs = 5000, compact }: { facilitie
           <SkeletonList rows={3} label="Ładowanie urządzeń…" />
         ) : q.error ? (
           <ErrorState error={q.error} onRetry={q.refetch} />
-        ) : shown.length === 0 ? (
-          <p className="text-sm text-ink-muted">Wszystkie urządzenia online, bez alertów baterii.</p>
+        ) : compact ? (
+          shown.length === 0 ? (
+            <p className="text-sm text-ink-muted">Wszystkie urządzenia online, bez alertów baterii.</p>
+          ) : (
+            <ul className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {shown.map((d) => (
+                <DeviceCard key={d.id} device={d} facility={byId.get(d.facilityId)} zoneName={zone(d)} now={now} />
+              ))}
+            </ul>
+          )
         ) : (
-          <ul className={cn("grid gap-3", !compact && "sm:grid-cols-2 xl:grid-cols-3")}>
-            {shown.map((d) => (
-              <DeviceCard key={d.id} device={d} facility={byId.get(d.facilityId)} zoneName={zone(d)} now={now} />
-            ))}
-          </ul>
+          <div className="space-y-5">
+            <DeviceSummary devices={items} />
+            {facilities
+              .filter((f) => items.some((d) => d.facilityId === f.id))
+              .map((f) => {
+                const fd = items.filter((d) => d.facilityId === f.id);
+                const off = fd.filter((d) => !d.online).length;
+                return (
+                  <section key={f.id} aria-label={f.name}>
+                    <h3 className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold">
+                      {f.name}
+                      <span className={cn("rounded-full px-2 py-0.5 text-xs font-medium", off ? "bg-danger-soft text-danger" : "bg-ok-soft text-ok")}>
+                        {off ? `${off} offline` : "wszystkie online"}
+                      </span>
+                    </h3>
+                    <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                      {fd.map((d) => (
+                        <DeviceCard key={d.id} device={d} facility={f} zoneName={zone(d)} now={now} grouped />
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+          </div>
         )}
       </div>
     </Card>
@@ -104,7 +149,7 @@ export function EventsPanel({ facilities, pollMs = 5000, limit = 100, compact }:
     <Card>
       <CardHeader title={compact ? "Ostatnie alerty" : "Dziennik zdarzeń"} description={`Odświeżanie co ${pollMs / 1000} s`} />
       {!compact && (
-        <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 border-b border-line p-4 sm:grid-cols-2">
           <SelectField
             label="Obiekt"
             value={facilityId}

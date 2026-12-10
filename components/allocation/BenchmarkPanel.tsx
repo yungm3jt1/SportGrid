@@ -1,11 +1,12 @@
 "use client";
 
-import { formatNumber, formatPercent, formatYmd, getApi, plural, UNASSIGNED_REASON_LABEL, warsawYmd, addDaysYmd } from "@/lib/client";
+import { formatNumber, formatPercent, formatYmd, getApi, plural, warsawYmd, addDaysYmd } from "@/lib/client";
 import { useQuery } from "@/lib/client/hooks";
 import { Card, CardBody, CardHeader } from "../ui/Card";
 import { MetricTile } from "../ui/Metric";
 import { ErrorState, Notice, SkeletonList } from "../ui/States";
 import { ComparisonBars, ComparisonLegend } from "./ComparisonBars";
+import { UnassignedBreakdown } from "./UnassignedBreakdown";
 
 /**
  * GET /optimizer/benchmark — algorytm vs FIFO na całym syntetycznym zbiorze (domyślnie 90 dni historii + 14 dni naprzód).
@@ -39,11 +40,10 @@ export function BenchmarkPanel() {
             const total = d.params.totalRequests;
             const opt = v ? v.optimizer : { assignedRequests: r.optimizer.assignedRequests, assignedPersonMinutes: r.optimizer.assignedPersonMinutes };
             const fifo = v ? v.fifo : { assignedRequests: r.fifo.assignedRequests, assignedPersonMinutes: r.fifo.assignedPersonMinutes };
-            const reasons = [...new Set([...Object.keys(r.optimizer.unassignedByReason), ...Object.keys(r.fifo.unassignedByReason)])];
             const dReq = opt.assignedRequests - fifo.assignedRequests;
             return (
               <div className="space-y-5">
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                   <MetricTile
                     label="Obsłużone zgłoszenia"
                     value={`${formatNumber(opt.assignedRequests)} vs ${formatNumber(fifo.assignedRequests)}`}
@@ -65,7 +65,7 @@ export function BenchmarkPanel() {
                   />
                 </div>
 
-                <div className="grid gap-6 lg:grid-cols-2">
+                <div className="max-w-2xl space-y-3">
                   <div className="space-y-3">
                     <ComparisonLegend />
                     <ComparisonBars
@@ -77,35 +77,10 @@ export function BenchmarkPanel() {
                       ]}
                     />
                   </div>
-                  <div>
-                    <p className="mb-2 text-sm font-medium">Dlaczego zgłoszenia zostały bez przydziału</p>
-                    <div className="overflow-x-auto rounded-md border border-line">
-                      <table className="w-full text-sm">
-                        <thead className="bg-sunken text-left text-ink-muted">
-                          <tr>
-                            <th className="px-3 py-1.5 font-medium">Powód</th>
-                            <th className="px-3 py-1.5 text-right font-medium">FIFO</th>
-                            <th className="px-3 py-1.5 text-right font-medium">Algorytm</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {reasons.map((k) => {
-                            const key = k as keyof typeof r.fifo.unassignedByReason;
-                            return (
-                              <tr key={k} className="border-t border-line">
-                                <td className="px-3 py-1.5">{UNASSIGNED_REASON_LABEL[k] ?? k}</td>
-                                <td className="px-3 py-1.5 text-right tabular">{formatNumber(r.fifo.unassignedByReason[key] ?? 0)}</td>
-                                <td className="px-3 py-1.5 text-right tabular">{formatNumber(r.optimizer.unassignedByReason[key] ?? 0)}</td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                    <p className="mt-2 text-xs text-ink-muted">
-                      Większość braków wynika z ograniczeń (okno czasowe, budżet, pojemność) — tych nie naprawi żadna kolejność; algorytm zmniejsza głównie kolizje.
-                    </p>
-                  </div>
+                </div>
+                <div className="space-y-2">
+                  <h3 className="text-base font-semibold">Dlaczego część zgłoszeń zostaje bez terminu</h3>
+                  <UnassignedBreakdown fifo={r.fifo.unassignedByReason} algo={r.optimizer.unassignedByReason} />
                 </div>
 
                 {v && (

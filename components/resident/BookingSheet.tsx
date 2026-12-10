@@ -64,7 +64,7 @@ export function BookingSheetBody({ choice, onConflict, onClose }: { choice: Slot
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-[15px]">
         <dt className="text-ink-muted">Obiekt</dt>
         <dd className="font-medium">{facility.name}</dd>
-        <dt className="text-ink-muted">Zasób</dt>
+        <dt className="text-ink-muted">Część obiektu</dt>
         <dd>{resource.name}</dd>
         <dt className="text-ink-muted">Termin</dt>
         <dd className="tabular">

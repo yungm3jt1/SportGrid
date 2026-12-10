@@ -29,20 +29,29 @@ export function TicketCard({
 
   return (
     <Card className="overflow-hidden" data-testid="ticket">
-      <div className="bg-brand px-4 py-3 text-white">
-        <p className="text-sm opacity-90">{formatLongDay(startAt)}</p>
-        <p className="text-2xl font-semibold tabular">{formatRange(startAt, endAt)}</p>
-        <p className="mt-0.5 font-medium">{facility.name}</p>
+      <div className="bg-brand px-5 pb-5 pt-4 text-white">
+        <div className="flex items-center justify-between gap-2 text-xs uppercase tracking-wider opacity-85">
+          <span>Bilet wstępu · SportGrid</span>
+          <span>{partySize} os.</span>
+        </div>
+        <p className="mt-3 text-sm opacity-90">{formatLongDay(startAt)}</p>
+        <p className="text-3xl font-semibold tabular leading-tight">{formatRange(startAt, endAt)}</p>
+        <p className="mt-1 font-medium">{facility.name}</p>
       </div>
-      <div className="space-y-4 p-4">
+      {/* perforacja biletu */}
+      <div aria-hidden="true" className="relative h-5 bg-surface">
+        <span className="absolute -left-2.5 top-1/2 size-5 -translate-y-1/2 rounded-full bg-canvas" />
+        <span className="absolute -right-2.5 top-1/2 size-5 -translate-y-1/2 rounded-full bg-canvas" />
+        <span className="absolute inset-x-4 top-1/2 border-t-2 border-dashed border-line" />
+      </div>
+      <div className="space-y-4 px-4 pb-4 sm:px-5">
         <div className="flex flex-wrap items-center gap-2">
           {active ? <Badge tone="ok">Aktywny teraz</Badge> : <Badge tone="neutral">Ważny od {formatDateTime(ticket.validFrom)}</Badge>}
-          <Badge tone="neutral">{partySize} os.</Badge>
         </div>
 
-        <div className="rounded-md border border-dashed border-line-strong bg-sunken px-4 py-3 text-center">
-          <p className="text-xs uppercase tracking-wide text-ink-muted">Kod biletu</p>
-          <p className="mt-1 select-all font-mono text-2xl font-semibold tracking-widest text-ink" data-testid="ticket-code">
+        <div className="rounded-lg bg-sunken px-4 py-4 text-center">
+          <p className="text-xs uppercase tracking-wider text-ink-muted">Kod do okazania obsłudze</p>
+          <p className="mt-1.5 select-all break-all font-mono text-[28px] font-semibold leading-tight tracking-[0.18em] text-ink" data-testid="ticket-code">
             {ticket.code}
           </p>
         </div>

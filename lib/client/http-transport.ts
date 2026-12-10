@@ -1,5 +1,6 @@
 import { ApiError } from "./errors";
 import type * as T from "./types";
+import type { AdminInput } from "./types";
 
 type Query = Record<string, string | number | undefined | null>;
 
@@ -19,7 +20,7 @@ function qs(q?: Query): string {
  */
 export function createApi(baseUrl = "/api/v1") {
   async function req<R>(
-    method: "GET" | "POST",
+    method: "GET" | "POST" | "PATCH",
     path: string,
     opts: { query?: Query; body?: unknown; idempotencyKey?: string; signal?: AbortSignal } = {},
   ): Promise<R> {
@@ -104,6 +105,18 @@ export function createApi(baseUrl = "/api/v1") {
     recommend: (body: { requests: T.DemandRequest[]; from: string; to: string }) =>
       req<T.RecommendResponse>("POST", "/optimizer/recommend", { body }),
     benchmark: (q?: { from?: string; to?: string }) => req<T.BenchmarkResponse>("GET", "/optimizer/benchmark", { query: q }),
+
+    // [v0.3] konfiguracja obiektów — tylko OPERATOR
+    admin: {
+      createSchool: (body: AdminInput["school"]) => req<T.School>("POST", "/admin/schools", { body }),
+      createFacility: (body: AdminInput["facility"]) => req<T.Facility>("POST", "/admin/facilities", { body }),
+      updateFacility: (id: string, body: AdminInput["facilityUpdate"]) => req<T.Facility>("PATCH", `/admin/facilities/${enc(id)}`, { body }),
+      addZones: (id: string, zones: AdminInput["zone"][]) => req<T.Facility>("POST", `/admin/facilities/${enc(id)}/zones`, { body: { zones } }),
+      createResource: (id: string, body: AdminInput["resource"]) => req<T.Resource>("POST", `/admin/facilities/${enc(id)}/resources`, { body }),
+      setOpeningHours: (id: string, body: AdminInput["openingHours"]) => req<T.OpeningHoursResponse>("POST", `/admin/facilities/${enc(id)}/opening-hours`, { body }),
+      createDevice: (id: string, body: AdminInput["device"]) => req<T.DeviceProvisionResponse>("POST", `/admin/facilities/${enc(id)}/devices`, { body }),
+      rotateDeviceToken: (deviceId: string) => req<T.DeviceProvisionResponse>("POST", `/admin/devices/${enc(deviceId)}/token`, { body: {} }),
+    },
   };
 }
 

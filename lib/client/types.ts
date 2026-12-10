@@ -20,3 +20,16 @@ export interface DemoLoginResponse {
   token: string;
   expiresAt: string;
 }
+
+/** [v0.3] Wejścia endpointów konfiguracji (z typów Zod kontraktu — tylko typy, bez kodu Zod w bundlu). */
+type ZIn<S> = import("zod").input<S>;
+type Api = typeof import("@/lib/contracts/api");
+export interface AdminInput {
+  school: ZIn<Api["CreateSchoolBody"]>;
+  facility: ZIn<Api["CreateFacilityBody"]>;
+  facilityUpdate: ZIn<Api["UpdateFacilityBody"]>;
+  zone: ZIn<Api["ZoneInput"]>;
+  resource: ZIn<Api["CreateResourceBody"]>;
+  openingHours: ZIn<Api["OpeningHoursBody"]>;
+  device: ZIn<Api["CreateDeviceBody"]>;
+}

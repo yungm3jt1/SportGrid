@@ -38,7 +38,7 @@ export default function OperatorDashboard() {
     <>
       <PageHeader title="Pulpit operatora" description="Pięć obiektów przyszkolnych pilotażu (nie duże obiekty MOSiR). Szkoła ma pierwszeństwo, MOSiR obsługuje popołudnia i weekendy." />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricTile
           label="Rezerwacje dziś"
           value={todayBookings.data ? formatNumber(active.length) : "…"}
@@ -80,7 +80,7 @@ export default function OperatorDashboard() {
         <span className="inline-flex h-10 items-center rounded-md bg-brand px-4 font-medium text-white">Otwórz dopasowanie →</span>
       </Link>
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-[1.4fr_1fr]">
+      <div className="mt-5 grid grid-cols-1 gap-5 xl:grid-cols-[1.4fr_1fr]">
         <Card>
           <CardHeader title="Obiekty" description="Status i dzisiejsze rezerwacje" />
           <ul className="divide-y divide-line">

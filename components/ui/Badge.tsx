@@ -24,7 +24,7 @@ export function Badge({ tone = "neutral", children, className }: { tone?: Tone; 
 }
 
 const BOOKING: Record<BookingStatus, [Tone, string]> = {
-  HOLD: ["warn", "Zablokowany"],
+  HOLD: ["warn", "Czeka na płatność"],
   CONFIRMED: ["ok", "Potwierdzona"],
   CANCELLED: ["neutral", "Anulowana"],
   EXPIRED: ["neutral", "Wygasła"],

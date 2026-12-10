@@ -183,4 +183,5 @@ export const NAV_ICONS = {
   device: <path d="M12 3v3M5.6 5.6l2.1 2.1M3 12h3M18 12h3M16.3 7.7l2.1-2.1M8 21h8M10 17h4M12 9a4 4 0 0 1 2 7.5V17h-4v-.5A4 4 0 0 1 12 9Z" />,
   report: <path d="M5 20V10M12 20V4M19 20v-7" />,
   bench: <path d="M4 18h16M7 18V9M12 18V6M17 18v-4" />,
+  building: <path d="M4 20h16M6 20V8l6-4 6 4v12M10 20v-5h4v5M9 11h.01M15 11h.01" />,
 };

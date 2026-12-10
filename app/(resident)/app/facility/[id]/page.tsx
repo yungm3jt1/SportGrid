@@ -46,6 +46,7 @@ export default function FacilityPage() {
       <Link href="/app" className="inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">
         ← Wszystkie obiekty
       </Link>
+      <h1 className="sr-only">{facility.name}</h1>
 
       <section aria-label="Filtry" className="space-y-4 rounded-lg border border-line bg-surface p-4 shadow-card">
         <DayPicker today={today} value={day} onChange={setDay} />

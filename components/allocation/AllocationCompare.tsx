@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   addDaysYmd,
+  FACILITY_KIND_LABEL,
   formatDuration,
   formatLongDay,
   formatNumber,
@@ -34,6 +35,7 @@ import { MetricTile } from "../ui/Metric";
 import { EmptyState, ErrorState, Notice, SkeletonList } from "../ui/States";
 import { cn } from "../ui/cn";
 import { ComparisonBars, ComparisonLegend } from "./ComparisonBars";
+import { countReasons, UnassignedBreakdown } from "./UnassignedBreakdown";
 
 type Horizon = "7" | "14";
 type Outcome = { a?: OptimizerAssignment; u?: OptimizerUnassigned };
@@ -189,7 +191,7 @@ function Results({ data, rows, catalog, groupById }: { data: RecommendResponse; 
         tworzy rezerwacji.
       </Notice>
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_1.2fr]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_1.2fr]">
         <div className="space-y-3">
           <ComparisonLegend />
           <ComparisonBars
@@ -216,6 +218,13 @@ function Results({ data, rows, catalog, groupById }: { data: RecommendResponse; 
         </div>
       </div>
 
+      <section aria-labelledby="why-unassigned" className="space-y-2">
+        <h3 id="why-unassigned" className="text-base font-semibold">
+          Dlaczego {plural(data.unassigned.length, "zgłoszenie zostaje", "zgłoszenia zostają", "zgłoszeń zostaje")} bez terminu
+        </h3>
+        <UnassignedBreakdown fifo={countReasons(data.baseline?.unassigned)} algo={countReasons(data.unassigned)} />
+      </section>
+
       <BeforeAfter rows={rows} catalog={catalog} groupById={groupById} />
       <RequestTable rows={rows} catalog={catalog} groupById={groupById} />
     </div>
@@ -239,7 +248,7 @@ function BeforeAfter({ rows, catalog, groupById }: { rows: Row[]; catalog: Catal
   const timelineRows = resources.map(({ r, f }) => ({
     id: r.id,
     label: r.name,
-    sublabel: `${catalog.schoolById.get(f.schoolId)?.shortName ?? f.id} · ${f.kind === "POOL" ? "basen" : f.kind === "PITCH" ? "Orlik" : "sala"}`,
+    sublabel: `${catalog.schoolById.get(f.schoolId)?.shortName ?? f.id} · ${(FACILITY_KIND_LABEL[f.kind as keyof typeof FACILITY_KIND_LABEL] ?? f.kind).toLowerCase()}`,
   }));
 
   const build = (side: "fifo" | "algo"): TimelineItem[] =>
@@ -294,7 +303,7 @@ function BeforeAfter({ rows, catalog, groupById }: { rows: Row[]; catalog: Catal
           </button>
         ))}
       </div>
-      <div className="grid gap-4">
+      <div className="grid grid-cols-1 gap-4">
         <div>
           <p className="mb-1.5 text-sm font-medium">Przed: FIFO (kto pierwszy, ten lepszy)</p>
           <Timeline rows={timelineRows} items={build("fifo")} fromMin={fromMin} toMin={toMin} rowHeight={40} ariaLabel={`FIFO, ${formatYmd(selected)}`} />

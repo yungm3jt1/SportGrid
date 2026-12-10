@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Segmented } from "@/components/ui/Field";
 import { Sheet } from "@/components/ui/Sheet";
 import { EmptyState, ErrorState, SkeletonList } from "@/components/ui/States";
-import { addDaysYmd, formatYmd, warsawDayRange, warsawYmd, type FacilityKind } from "@/lib/client";
+import { addDaysYmd, formatYmd, plural, warsawDayRange, warsawYmd, type FacilityKind } from "@/lib/client";
 import { useCatalog } from "@/lib/client/catalog";
 
 type KindFilter = "ALL" | FacilityKind;
@@ -50,6 +50,7 @@ export default function SearchPage() {
             { value: "PITCH", label: "Orlik" },
             { value: "HALL", label: "Sala" },
             { value: "POOL", label: "Basen" },
+            ...(catalog.data?.facilities.some((f) => f.kind === "OTHER") ? [{ value: "OTHER" as KindFilter, label: "Inne" }] : []),
           ]}
         />
         <DayPicker today={today} value={day} onChange={setDay} />
@@ -62,6 +63,12 @@ export default function SearchPage() {
         <ErrorState error={catalog.error} onRetry={catalog.refetch} />
       ) : (
         <div className="space-y-3">
+          {reported.every((n) => n !== undefined) && !allEmpty && (
+            <p className="text-sm text-ink-muted" aria-live="polite" data-testid="search-summary">
+              {formatYmd(day)}, {partySize} os.: wolne terminy w {reported.filter((n) => n).length} z {facilities.length} obiektów ·{" "}
+              {plural(reported.reduce<number>((a, n) => a + (n ?? 0), 0), "termin", "terminy", "terminów")} łącznie
+            </p>
+          )}
           {allEmpty && (
             <EmptyState
               title={`Brak wolnych terminów — ${formatYmd(day)}`}
