@@ -47,9 +47,15 @@ test.describe("operator", () => {
     const console = watchConsole(page);
     await loginAs(page, ACCOUNTS.operator);
     await page.goto("/operator");
-    await expect(page.getByRole("heading", { name: "Pulpit operatora" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Przegląd sieci" })).toBeVisible();
     await expect(page.getByTestId("metric-today")).toContainText(/\d/);
-    await expect(page.getByTestId("device-dev-pool-01-turnstile")).toContainText("Offline");
+    // awaria kołowrotu basenu (seed) musi być widoczna w „Wymaga uwagi” — razem z planem B
+    const attention = page.locator("section", { has: page.getByRole("heading", { name: /Wymaga uwagi/ }) });
+    await expect(attention).toContainText("Kołowrót basenu");
+    await expect(attention).toContainText("plan B");
+    // mapa sieci jest interaktywna: klik w obiekt otwiera panel kontekstowy
+    await page.locator(".sg-pin").first().click();
+    await expect(page.getByTestId("facility-panel")).toBeVisible();
     await expectNoHorizontalScroll(page);
     console.expectClean();
   });

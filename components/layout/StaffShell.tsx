@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useSession } from "../auth/Session";
 import { cn } from "../ui/cn";
+import { BrandMark } from "./BrandMark";
 import { DemoDataBanner } from "./DemoDataBanner";
 
 export interface NavItem {
@@ -14,19 +15,21 @@ export interface NavItem {
   icon: ReactNode;
   /** dokładne dopasowanie ścieżki (dla strony głównej sekcji) */
   exact?: boolean;
+  /** nagłówek grupy w nawigacji (np. „Operacje”) — pokazywany przy pierwszej pozycji grupy */
+  group?: string;
 }
 
 function Icon({ children }: { children: ReactNode }) {
   return (
-    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {children}
     </svg>
   );
 }
 
 /**
- * Układ operatora, szkoły i gminy: sidebar 232 px zwijany do ikon (desktop),
- * szuflada na mobile. Treść nigdy nie wymusza poziomego scrolla strony.
+ * Układ personelu (operator, szkoła, gmina): ciemny pas nawigacji 248 px z grupami (desktop, zwijany do ikon),
+ * szuflada na mobile. Treść na ciepłym papierze; strona nigdy nie przewija się w poziomie.
  */
 export function StaffShell({ roleLabel, nav, children }: { roleLabel: string; nav: NavItem[]; children: ReactNode }) {
   const pathname = usePathname();
@@ -46,18 +49,23 @@ export function StaffShell({ roleLabel, nav, children }: { roleLabel: string; na
 
   const navList = (compact: boolean) => (
     <ul className="space-y-0.5">
-      {nav.map((item) => (
+      {nav.map((item, i) => (
         <li key={item.href}>
+          {item.group && item.group !== nav[i - 1]?.group && !compact && (
+            <p className={cn("px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-night-muted/80", i > 0 && "pt-5")}>{item.group}</p>
+          )}
+          {item.group && item.group !== nav[i - 1]?.group && compact && i > 0 && <hr className="mx-3 my-2 border-night-line" />}
           <Link
             href={item.href}
             aria-current={isActive(item) ? "page" : undefined}
             title={compact ? item.label : undefined}
             className={cn(
-              "flex h-10 items-center gap-3 rounded-md px-3 text-[15px] transition-colors",
-              isActive(item) ? "bg-brand-soft font-medium text-brand-ink" : "text-ink-muted hover:bg-sunken hover:text-ink",
+              "relative flex h-9 items-center gap-3 rounded-lg px-3 text-[14.5px] transition-colors",
+              isActive(item) ? "bg-night-2 font-medium text-white" : "text-night-muted hover:bg-night-2/60 hover:text-white",
               compact && "justify-center px-0",
             )}
           >
+            {isActive(item) && <span aria-hidden="true" className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-signal" />}
             <Icon>{item.icon}</Icon>
             <span className={cn(compact && "sr-only")}>{item.label}</span>
           </Link>
@@ -67,27 +75,33 @@ export function StaffShell({ roleLabel, nav, children }: { roleLabel: string; na
   );
 
   const brand = (compact: boolean) => (
-    <div className={cn("flex h-14 items-center gap-2 px-4", compact && "justify-center px-0")}>
-      <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-md bg-brand text-sm font-bold text-white">
-        S
-      </span>
-      {!compact && (
-        <div className="leading-tight">
-          <p className="text-[15px] font-semibold text-ink">SportGrid</p>
-          <p className="text-xs text-ink-muted">{roleLabel}</p>
-        </div>
-      )}
+    <div className={cn("flex h-16 items-center gap-2 px-4", compact && "justify-center px-0")}>
+      <BrandMark tone="dark" withName={!compact} />
     </div>
   );
 
   const account = (
-    <div className="px-3 pb-2">
-      <p className="truncate text-sm font-medium text-ink" title={user.displayName}>
-        {user.displayName}
-      </p>
-      <button type="button" onClick={logout} className="text-sm text-brand hover:underline">
-        Wyloguj / zmień konto
-      </button>
+    <div className="flex items-center gap-2.5 px-3 pb-2">
+      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-night-2 text-xs font-semibold text-night-ink">
+        {user.displayName
+          .replace(/\(.*\)/, "")
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((w) => w[0])
+          .join("")}
+      </span>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-medium text-night-ink" title={user.displayName}>
+          {user.displayName.replace(/\s*\(konto demo\)/, "")}
+        </p>
+        <p className="text-xs text-night-muted">
+          {roleLabel} ·{" "}
+          <button type="button" onClick={logout} className="hover:text-white hover:underline">
+            Wyloguj
+          </button>
+        </p>
+      </div>
     </div>
   );
 
@@ -100,61 +114,56 @@ export function StaffShell({ roleLabel, nav, children }: { roleLabel: string; na
         Przejdź do treści
       </a>
 
-      <aside
-        className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-line bg-surface transition-[width] lg:flex",
-          collapsed ? "w-16" : "w-[232px]",
-        )}
-      >
+      <aside className={cn("fixed inset-y-0 left-0 z-30 hidden flex-col bg-night transition-[width] lg:flex", collapsed ? "w-16" : "w-[248px]")}>
         {brand(collapsed)}
-        <nav aria-label="Nawigacja główna" className="flex-1 overflow-y-auto px-2 py-2">
+        <nav aria-label="Nawigacja główna" className="flex-1 overflow-y-auto px-2.5 py-2">
           {navList(collapsed)}
         </nav>
-        <div className="border-t border-line p-2 pt-3">
+        <div className="border-t border-night-line p-2.5 pt-3">
           {!collapsed && account}
           <button
             type="button"
             onClick={() => setCollapsed((c) => !c)}
             aria-expanded={!collapsed}
             aria-label={collapsed ? "Rozwiń menu" : "Zwiń menu"}
-            className="flex h-9 w-full items-center justify-center rounded-md text-sm text-ink-muted hover:bg-sunken"
+            className="flex h-8 w-full items-center justify-center rounded-md text-xs text-night-muted hover:bg-night-2 hover:text-white"
           >
-            {collapsed ? "»" : "« Zwiń menu"}
+            {collapsed ? "»" : "« Zwiń"}
           </button>
         </div>
       </aside>
 
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b border-line bg-surface px-3 lg:hidden">
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-2 bg-night px-3 text-night-ink lg:hidden">
         <button
           type="button"
           onClick={() => setDrawer(true)}
           aria-label="Otwórz menu"
           aria-expanded={drawer}
-          className="grid size-10 place-items-center rounded-md hover:bg-sunken"
+          className="grid size-10 place-items-center rounded-md hover:bg-night-2"
         >
           <Icon>
             <path d="M4 6h16M4 12h16M4 18h16" />
           </Icon>
         </button>
-        <p className="font-semibold">SportGrid</p>
-        <p className="truncate text-sm text-ink-muted">· {roleLabel}</p>
+        <BrandMark tone="dark" />
+        <span className="truncate text-sm text-night-muted">· {roleLabel}</span>
       </header>
       {drawer && (
         <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <button type="button" aria-label="Zamknij menu" className="absolute inset-0 bg-ink/30" onClick={() => setDrawer(false)} />
-          <div className="absolute inset-y-0 left-0 flex w-[260px] max-w-[85vw] flex-col bg-surface shadow-pop">
+          <button type="button" aria-label="Zamknij menu" className="absolute inset-0 bg-ink/40" onClick={() => setDrawer(false)} />
+          <div className="absolute inset-y-0 left-0 flex w-[272px] max-w-[85vw] flex-col bg-night shadow-pop">
             {brand(false)}
-            <nav aria-label="Nawigacja główna" className="flex-1 overflow-y-auto px-2 py-2">
+            <nav aria-label="Nawigacja główna" className="flex-1 overflow-y-auto px-2.5 py-2">
               {navList(false)}
             </nav>
-            <div className="border-t border-line p-2 pt-3">{account}</div>
+            <div className="border-t border-night-line p-2.5 pt-3">{account}</div>
           </div>
         </div>
       )}
 
-      <div className={cn("transition-[padding]", collapsed ? "lg:pl-16" : "lg:pl-[232px]")}>
-        <DemoDataBanner meta={meta} />
-        <main id="main" className="mx-auto w-full max-w-[1280px] px-4 py-5 sm:px-6 lg:py-6">
+      <div className={cn("transition-[padding]", collapsed ? "lg:pl-16" : "lg:pl-[248px]")}>
+        <DemoDataBanner meta={meta} compact />
+        <main id="main" className="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
           {children}
         </main>
       </div>
@@ -163,11 +172,12 @@ export function StaffShell({ roleLabel, nav, children }: { roleLabel: string; na
 }
 
 /** Nagłówek strony: tytuł + opis + akcje, zawijany na wąskich ekranach. */
-export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({ title, description, actions, eyebrow }: { title: string; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-0">
-        <h1 className="text-xl font-semibold tracking-tight text-ink sm:text-2xl">{title}</h1>
+        {eyebrow && <div className="mb-1 text-sm text-ink-muted">{eyebrow}</div>}
+        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">{title}</h1>
         {description && <p className="mt-1 max-w-3xl text-[15px] text-ink-muted">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
@@ -177,7 +187,7 @@ export function PageHeader({ title, description, actions }: { title: string; des
 
 /** Ikony nawigacji (ścieżki SVG 24×24, stroke). */
 export const NAV_ICONS = {
-  dashboard: <path d="M4 13h6V4H4v9Zm10 7h6V11h-6v9ZM4 20h6v-4H4v4Zm10-16v4h6V4h-6Z" />,
+  dashboard: <path d="M3 12h4l3-8 4 16 3-8h4" />,
   calendar: <path d="M7 3v3M17 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z" />,
   match: <path d="M4 6h7M4 12h4M4 18h7M14 6l3 3 3-3M17 9v9M13 15h8" />,
   device: <path d="M12 3v3M5.6 5.6l2.1 2.1M3 12h3M18 12h3M16.3 7.7l2.1-2.1M8 21h8M10 17h4M12 9a4 4 0 0 1 2 7.5V17h-4v-.5A4 4 0 0 1 12 9Z" />,

@@ -1,37 +1,82 @@
 /*
- * SPORTGRID — Civic design tokens (wariant B).
- * Jasny ciepły neutral, akcent teal, bez gradientów. Kontrasty ≥ 4.5:1 dla tekstu.
- * Zakłada Tailwind v4 (@theme). Import w app/globals.css: @import "../styles/civic.css";
- * Jeśli integrator wybierze Tailwind v3 — te same zmienne zmapować w tailwind.config.
+ * SPORTGRID — design system v2 („Boisko”).
+ * Głęboka zieleń murawy jako marka, ciepły papier jako tło, limonka WYŁĄCZNIE jako sygnał dostępności.
+ * Display: Bricolage Grotesque (nagłówki, liczby). Tekst: Inter. Fonty self-hosted (OFL) — działają offline.
+ * Kontrasty tekstu ≥ 4.5:1. Tokeny v1 (canvas/surface/brand/…) zachowane — pozostałe ekrany działają bez zmian.
  */
 @import "tailwindcss";
 
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("/vendor/fonts/inter-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("/vendor/fonts/inter-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Bricolage Grotesque Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("/vendor/fonts/bricolage-grotesque-latin-ext-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Bricolage Grotesque Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 800;
+  src: url("/vendor/fonts/bricolage-grotesque-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 
-  /* tło i powierzchnie — ciepły neutral */
-  --color-canvas: #f7f6f3;
+  /* papier i powierzchnie */
+  --color-canvas: #f5f3ee;
   --color-surface: #ffffff;
-  --color-sunken: #efede8;
-  --color-line: #e2dfd8;
-  --color-line-strong: #cbc7bd;
+  --color-sunken: #ecE9e2;
+  --color-line: #e3dfd6;
+  --color-line-strong: #c9c4b8;
 
-  /* tekst */
-  --color-ink: #1c1f1e;          /* 15.9:1 na canvas */
-  --color-ink-muted: #545b59;    /* 6.6:1 */
-  --color-ink-subtle: #6b7270;   /* 4.8:1 */
+  /* tekst — atrament z nutą zieleni */
+  --color-ink: #13201d; /* 15.6:1 na canvas */
+  --color-ink-muted: #4f5b57; /* 6.9:1 */
+  --color-ink-subtle: #67716d; /* 4.9:1 */
 
-  /* akcent teal */
-  --color-brand: #0f766e;        /* 5.4:1 na białym */
-  --color-brand-hover: #115e59;
-  --color-brand-soft: #e6f2f0;
-  --color-brand-ink: #134e4a;
+  /* marka: zieleń murawy */
+  --color-brand: #0c6b5b; /* 6.2:1 na białym */
+  --color-brand-hover: #0a5649;
+  --color-brand-soft: #e3f0ec;
+  --color-brand-ink: #0b4a3f;
+
+  /* nocny panel (sidebar personelu, mapa sieci) */
+  --color-night: #0f1f1b;
+  --color-night-2: #182b26;
+  --color-night-line: #2a3f39;
+  --color-night-ink: #e8efe9;
+  --color-night-muted: #9fb3ab;
+
+  /* sygnał dostępności — tylko tło z ciemnym tekstem (ink na lime 14.1:1) */
+  --color-signal: #c9f04f;
+  --color-signal-soft: #eefbc8;
 
   /* statusy — zawsze z etykietą/ikoną, nigdy sam kolor */
   --color-ok: #15803d;
-  --color-ok-soft: #e8f5ec;
-  --color-warn: #a16207;
-  --color-warn-soft: #fbf3e0;
+  --color-ok-soft: #e7f4eb;
+  --color-warn: #9a5b06;
+  --color-warn-soft: #fbf1dc;
   --color-danger: #b42318;
   --color-danger-soft: #fdecea;
   --color-info: #1d4ed8;
@@ -40,17 +85,18 @@
   /* warstwy kalendarza */
   --color-layer-school: #6d28d9;
   --color-layer-school-soft: #f1ebfd;
-  --color-layer-mosir: #0f766e;
-  --color-layer-mosir-soft: #e6f2f0;
-  --color-layer-maintenance: #a16207;
-  --color-layer-maintenance-soft: #fbf3e0;
+  --color-layer-mosir: #0c6b5b;
+  --color-layer-mosir-soft: #e3f0ec;
+  --color-layer-maintenance: #9a5b06;
+  --color-layer-maintenance-soft: #fbf1dc;
 
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
 
-  --shadow-card: 0 1px 2px rgb(28 31 30 / 0.06), 0 1px 1px rgb(28 31 30 / 0.03);
-  --shadow-pop: 0 8px 24px rgb(28 31 30 / 0.12);
+  --shadow-card: 0 1px 2px rgb(19 32 29 / 0.05), 0 1px 1px rgb(19 32 29 / 0.03);
+  --shadow-pop: 0 12px 32px -8px rgb(19 32 29 / 0.22), 0 2px 6px rgb(19 32 29 / 0.08);
+  --shadow-float: 0 6px 18px -6px rgb(19 32 29 / 0.28);
 }
 
 @layer base {
@@ -62,6 +108,13 @@
     @apply bg-canvas text-ink font-sans antialiased;
     font-size: 15px;
     line-height: 1.5;
+    font-feature-settings: "cv11", "ss01";
+  }
+  h1,
+  h2,
+  .font-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
   }
   /* widoczny focus dla klawiatury, bez „obwódki” po kliknięciu myszą */
   :focus-visible {
@@ -86,4 +139,100 @@
   .safe-bottom {
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+  }
+}
+
+/* ---------- Leaflet: dopasowanie do marki ---------- */
+.sg-map .leaflet-container {
+  font-family: var(--font-sans);
+  background: #e9e6de;
+}
+/* wyciszony podkład: mniej kolorów OSM, znaczniki SportGrid wyraźniejsze */
+.sg-tiles {
+  filter: grayscale(0.9) sepia(0.12) contrast(0.92) brightness(1.04);
+}
+.sg-tiles-dark {
+  filter: grayscale(1) invert(0.92) hue-rotate(160deg) brightness(0.85) contrast(0.9);
+}
+.sg-map .leaflet-control-attribution {
+  font-size: 10px;
+  background: rgb(255 255 255 / 0.85);
+}
+.sg-map .leaflet-control-zoom a {
+  color: var(--color-ink);
+}
+.sg-marker {
+  background: none;
+  border: 0;
+}
+.sg-pin {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transform: translate(-50%, -100%);
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--color-ink);
+  color: #fff;
+  font: 600 13px/1 var(--font-sans);
+  box-shadow: var(--shadow-float);
+  border: 2px solid #fff;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+  cursor: pointer;
+}
+.sg-pin::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  width: 10px;
+  height: 10px;
+  background: inherit;
+  border-right: 2px solid #fff;
+  border-bottom: 2px solid #fff;
+  transform: translateX(-50%) rotate(45deg);
+}
+.sg-pin[data-state="free"] .sg-dot {
+  background: var(--color-signal);
+}
+.sg-pin[data-state="none"] {
+  background: #5d6964;
+}
+.sg-pin[data-state="closed"] {
+  background: #8a918d;
+}
+.sg-pin[data-selected="true"] {
+  background: var(--color-signal);
+  color: var(--color-ink);
+  transform: translate(-50%, -100%) scale(1.12);
+  z-index: 1000;
+}
+.sg-pin[data-selected="true"] .sg-dot {
+  background: var(--color-ink);
+}
+.sg-pin[data-alert="true"] {
+  background: var(--color-danger);
+}
+.sg-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #b7c2bd;
+}
+.sg-cluster {
+  display: grid;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  background: var(--color-brand);
+  color: #fff;
+  font: 700 14px/1 var(--font-sans);
+  border: 3px solid #fff;
+  box-shadow: var(--shadow-float);
+  cursor: pointer;
 }

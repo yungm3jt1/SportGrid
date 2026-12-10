@@ -54,9 +54,10 @@ export async function expectNoHorizontalScroll(page: Page) {
  */
 export async function findSlotInCard(page: Page, facilityId: string) {
   const card = page.getByTestId(`facility-${facilityId}`);
-  const days = page.getByRole("group", { name: "Dzień" }).getByRole("radio");
+  // odkrywanie: radiogroup z przyciskami dni; strona obiektu: fieldset z polami radio
+  const days = page.getByRole("radiogroup", { name: "Dzień" }).or(page.getByRole("group", { name: "Dzień" })).first().getByRole("radio");
   for (let i = 0; i < 7; i++) {
-    if (i > 0) await days.nth(i).check({ force: true });
+    if (i > 0) await days.nth(i).click({ force: true });
     const slot = card.getByTestId("slot").first();
     await expect(slot.or(card.getByText(/Brak wolnych terminów/))).toBeVisible();
     if (await slot.isVisible()) return slot;

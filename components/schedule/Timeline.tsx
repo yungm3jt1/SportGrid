@@ -51,6 +51,8 @@ export function Timeline({
   rowHeight = 44,
   emptyRowText,
   ariaLabel,
+  nowMin,
+  bare,
 }: {
   rows: TimelineRow[];
   items: TimelineItem[];
@@ -59,6 +61,10 @@ export function Timeline({
   rowHeight?: number;
   emptyRowText?: string;
   ariaLabel: string;
+  /** pionowa linia „teraz” (minuty od północy) */
+  nowMin?: number;
+  /** bez ramki zewnętrznej (osadzenie w sekcji) */
+  bare?: boolean;
 }) {
   const span = toMin - fromMin;
   const pct = (m: number) => `${((Math.min(Math.max(m, fromMin), toMin) - fromMin) / span) * 100}%`;
@@ -66,12 +72,12 @@ export function Timeline({
   for (let h = Math.ceil(fromMin / 60); h <= Math.floor(toMin / 60); h++) hours.push(h);
 
   return (
-    <div className="overflow-x-auto rounded-lg border border-line bg-surface" role="region" aria-label={ariaLabel} tabIndex={0}>
-      <div className="min-w-[760px]">
+    <div className={cn("relative overflow-x-auto bg-surface", !bare && "rounded-lg border border-line")} role="region" aria-label={ariaLabel} tabIndex={0}>
+      <div className={bare ? "min-w-[620px]" : "min-w-[760px]"}>
         <div className="flex border-b border-line">
           <div className="w-40 shrink-0 border-r border-line" />
           <div className="relative h-7 flex-1">
-            {hours.map((h) => (
+            {hours.filter((h) => h * 60 > fromMin && h * 60 < toMin).map((h) => (
               <span key={h} className={cn("absolute top-1.5 text-xs tabular text-ink-subtle", h * 60 >= toMin ? "-translate-x-full pr-1" : h * 60 <= fromMin ? "pl-1" : "-translate-x-1/2")} style={{ left: pct(h * 60) }}>
                 {h}:00
               </span>
@@ -93,6 +99,9 @@ export function Timeline({
                   {hours.map((h) => (
                     <span key={h} aria-hidden="true" className="absolute inset-y-0 border-l border-line/70" style={{ left: pct(h * 60) }} />
                   ))}
+                  {nowMin !== undefined && nowMin > fromMin && nowMin < toMin && (
+                    <span aria-hidden="true" className="absolute inset-y-0 z-10 w-0.5 bg-danger/80" style={{ left: pct(nowMin) }} />
+                  )}
                   {bands.map((b) => (
                     <span
                       key={b.id}

@@ -57,7 +57,7 @@ for (const c of CASES) {
     // mieszkaniec widzi nowy obiekt w wyszukiwarce
     await loginAs(page, ACCOUNTS.resident);
     await page.goto("/app");
-    await page.getByRole("radio", { name: c.kind, exact: true }).check({ force: true });
+    await page.getByTestId("discover-search").fill(name);
     await expect(page.getByTestId(`facility-${f!.id}`)).toBeVisible();
     console.expectClean();
   });

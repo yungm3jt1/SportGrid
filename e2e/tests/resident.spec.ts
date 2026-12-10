@@ -11,11 +11,11 @@ test.describe("mieszkaniec", () => {
     const console = watchConsole(page);
     await loginAs(page, ACCOUNTS.resident);
     await page.goto("/app");
-    await expect(page.getByRole("heading", { name: "Znajdź wolny termin" })).toBeVisible();
-    await expect(page.getByText("Dane demonstracyjne").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Znajdź wolny termin" })).toBeAttached();
+    await expect(page.getByText(/Wersja demonstracyjna|Dane demonstracyjne/).first()).toBeVisible();
 
-    // obiekt z wolnymi terminami — sala SP 104 (INSTANT, płatna) w kolejnych dniach
-    await page.getByRole("radio", { name: "Sala" }).check({ force: true });
+    // obiekt z wolnymi terminami — sala SP 104 (INSTANT, płatna) w kolejnych dniach; wyszukiwanie po nazwie
+    await page.getByTestId("discover-search").fill("SP 104");
     const slot = await findSlotInCard(page, "hall-02");
     await expectNoHorizontalScroll(page);
     await slot.click();
