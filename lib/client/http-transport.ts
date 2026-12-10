@@ -1,0 +1,110 @@
+import { ApiError } from "./errors";
+import type * as T from "./types";
+
+type Query = Record<string, string | number | undefined | null>;
+
+function qs(q?: Query): string {
+  if (!q) return "";
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== null && v !== "") p.set(k, String(v));
+  const s = p.toString();
+  return s ? `?${s}` : "";
+}
+
+/**
+ * Typed client `/api/v1`. Sesja: cookie httpOnly `sg_session` (same-origin).
+ * Rola zawsze z sesji serwera — UI nigdy jej nie przesyła.
+ * Endpointy urządzeń (commands/next, ack, heartbeat) celowo pominięte:
+ * przeglądarka nie rozmawia ze sprzętem i nie zna tokenów urządzeń.
+ */
+export function createApi(baseUrl = "/api/v1") {
+  async function req<R>(
+    method: "GET" | "POST",
+    path: string,
+    opts: { query?: Query; body?: unknown; idempotencyKey?: string; signal?: AbortSignal } = {},
+  ): Promise<R> {
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (opts.body !== undefined) headers["Content-Type"] = "application/json";
+    if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
+
+    let res: Response;
+    try {
+      res = await fetch(`${baseUrl}${path}${qs(opts.query)}`, {
+        method,
+        headers,
+        credentials: "same-origin",
+        cache: "no-store",
+        signal: opts.signal,
+        body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+      });
+    } catch (e) {
+      if ((e as Error)?.name === "AbortError") throw e;
+      throw new ApiError(0, "NETWORK", "");
+    }
+
+    const text = await res.text();
+    let json: unknown;
+    try {
+      json = text ? JSON.parse(text) : undefined;
+    } catch {
+      json = undefined;
+    }
+    if (!res.ok) {
+      const e = (json as { error?: { code?: string; message?: string; details?: Record<string, unknown> } })?.error;
+      throw new ApiError(res.status, e?.code ?? `HTTP_${res.status}`, e?.message ?? "", e?.details);
+    }
+    return json as R;
+  }
+
+  const enc = encodeURIComponent;
+
+  return {
+    // auth / meta
+    meta: () => req<T.MetaResponse>("GET", "/meta"),
+    me: () => req<T.MeResponse>("GET", "/me"),
+    demoAccounts: () => req<{ items: T.User[] }>("GET", "/auth/demo-accounts"),
+    demoLogin: (userId: string) => req<T.DemoLoginResponse>("POST", "/auth/demo-login", { body: { userId } }),
+    logout: () => req<{ ok: true }>("POST", "/auth/logout", { body: {} }),
+
+    // katalog
+    facilities: (q?: { kind?: T.FacilityKind; schoolId?: string }) => req<T.FacilitiesResponse>("GET", "/facilities", { query: q }),
+    schools: () => req<T.SchoolsResponse>("GET", "/schools"),
+    groups: () => req<T.GroupsResponse>("GET", "/groups"),
+    availability: (q: { facilityId: string; from: string; to: string; partySize?: number }, signal?: AbortSignal) =>
+      req<T.AvailabilityResponse>("GET", "/availability", { query: q, signal }),
+
+    // harmonogram
+    schedule: (q: { facilityId: string; from: string; to: string }) => req<T.ScheduleResponse>("GET", "/schedule", { query: q }),
+    createBlock: (body: { resourceId: string; startAt: string; endAt: string; type: T.BlockType; reason: string }) =>
+      req<T.CreateBlockResponse>("POST", "/schedule/blocks", { body }),
+
+    // rezerwacje
+    hold: (body: { resourceId: string; startAt: string; endAt: string; partySize: number; groupId?: string }, idempotencyKey: string) =>
+      req<T.HoldResponse>("POST", "/bookings/hold", { body, idempotencyKey }),
+    pay: (id: string, mockPaymentResult: "SUCCESS" | "FAILURE", idempotencyKey: string) =>
+      req<T.PayResponse>("POST", `/bookings/${enc(id)}/pay`, { body: { mockPaymentResult }, idempotencyKey }),
+    bookings: (q?: { from?: string; to?: string; facilityId?: string; status?: T.BookingStatus; limit?: number }) =>
+      req<T.BookingsResponse>("GET", "/bookings", { query: q }),
+    ticket: (id: string) => req<T.TicketResponse>("GET", `/bookings/${enc(id)}/ticket`),
+    cancel: (id: string, reason?: string) => req<T.CancelResponse>("POST", `/bookings/${enc(id)}/cancel`, { body: { reason } }),
+
+    // dostęp
+    unlock: (body: { bookingId: string; deviceId: string; requestId: string }) => req<T.UnlockResponse>("POST", "/access/unlock", { body }),
+    command: (id: string) => req<T.CommandStatusResponse>("GET", `/access/commands/${enc(id)}`),
+
+    // operacje
+    devices: (q?: { facilityId?: string }) => req<T.DevicesResponse>("GET", "/devices", { query: q }),
+    events: (q?: { facilityId?: string; since?: string; limit?: number; severity?: T.Severity }) =>
+      req<T.EventsResponse>("GET", "/events", { query: q }),
+    report: (q: { from: string; to: string; facilityId?: string }) => req<T.ReportSummaryResponse>("GET", "/reports/summary", { query: q }),
+
+    // optymalizator
+    optimizerRequests: (q?: { status?: T.DemandStatus; from?: string; to?: string; limit?: number }) =>
+      req<T.OptimizerRequestsResponse>("GET", "/optimizer/requests", { query: q }),
+    recommend: (body: { requests: T.DemandRequest[]; from: string; to: string }) =>
+      req<T.RecommendResponse>("POST", "/optimizer/recommend", { body }),
+    benchmark: (q?: { from?: string; to?: string }) => req<T.BenchmarkResponse>("GET", "/optimizer/benchmark", { query: q }),
+  };
+}
+
+export type SportGridApi = ReturnType<typeof createApi>;

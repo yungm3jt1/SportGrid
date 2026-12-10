@@ -1,1 +1,2 @@
-@import "tailwindcss";
+/* Design system Civic (Agent 1) — tokeny i baza w styles/civic.css (zawiera @import "tailwindcss"). */
+@import "../styles/civic.css";

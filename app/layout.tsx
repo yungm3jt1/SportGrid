@@ -1,10 +1,16 @@
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 
-// Minimalny root layout (Agent 2). Agent 1 przejmuje wygląd — ten plik można rozbudować.
-export const metadata = {
-  title: "SPORTGRID — sport po dzwonku (demo)",
-  description: "Rezerwacje i dopasowanie terminów w obiektach przyszkolnych. Dane demonstracyjne.",
+export const metadata: Metadata = {
+  title: { default: "SportGrid — sport po dzwonku (demo)", template: "%s · SportGrid (demo)" },
+  description: "Rezerwacje i dopasowanie terminów w małych obiektach przyszkolnych po lekcjach. Dane demonstracyjne (syntetyczne).",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#0f766e",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
