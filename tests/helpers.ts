@@ -16,11 +16,11 @@ export const DEVICE_TOKENS = {
   "dev-pool-01-counter": "test-token-pool-01-counter-0123456789abcdef",
 };
 
-export async function seedTestDb(): Promise<void> {
+export async function seedTestDb(anchorDate: string = ANCHOR): Promise<void> {
   resetRateLimits();
-  const ds = generateDataset({ seed: DEMO_IDS.seed, anchorDate: ANCHOR });
+  const ds = generateDataset({ seed: DEMO_IDS.seed, anchorDate });
   await writeDataset(prisma, ds, { deviceTokens: DEVICE_TOKENS });
-  setClock(ANCHOR, "10:00");
+  setClock(anchorDate, "10:00");
 }
 
 /** Ustawia zegar serwera. Czyści cache sesji (sesje mają TTL liczony względem zegara). */

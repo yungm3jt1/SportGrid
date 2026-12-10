@@ -34,7 +34,10 @@ export type RecommendResponse = OptimizerResult & {
 
 export interface ValidatedSide {
   assignedRequests: number;
+  /** partySize × ŻĄDANY czas gry (nie długość slotu) — ta sama definicja co packages/optimizer */
   assignedPersonMinutes: number;
+  /** liczba obsłużonych uczestników (suma partySize) */
+  servedPersons: number;
   alignment: AlignmentStats;
 }
 
@@ -50,6 +53,18 @@ export interface AlignmentStats {
 export interface BenchmarkResponse {
   dataSource: "SYNTHETIC_DEMO";
   disclaimer: string;
+  /** [v0.3] zamrożona definicja — wynik nie zależy od zegara serwera ani zmian po chwili zrzutu */
+  definition: {
+    version: "v0.3";
+    clock: "SEED_SNAPSHOT";
+    snapshotAt: string;
+    requestStatuses: ("OPEN" | "UNFULFILLED")[];
+    openRequests: number;
+    unfulfilledRequests: number;
+    slotMode: "EXACT_SLOTS";
+    personMinutes: string;
+    finalMetrics: "validated";
+  };
   params: {
     seed: number | null;
     anchorDate: string | null;

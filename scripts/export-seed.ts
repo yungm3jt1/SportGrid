@@ -16,7 +16,7 @@ import path from "node:path";
 import { prisma } from "../server/db";
 import { addDays, warsawToUtc } from "../server/time";
 import { toBlock, toBooking, toDemand, toDevice, toEvent, toFacility, toGroup, toSchool, toUser } from "../server/mappers";
-import { buildBenchmarkInput } from "../server/services/optimizer";
+import { benchmark, buildBenchmarkInput, stableBenchmark } from "../server/services/optimizer";
 
 async function main() {
   const full = process.argv.includes("--full");
@@ -70,7 +70,7 @@ async function main() {
   const exportName = full ? "seed-export.full.json" : "seed-export.json";
   writeFileSync(path.join(dir, exportName), JSON.stringify(exportData, null, 1) + "\n");
 
-  const { built, from, to } = await buildBenchmarkInput({}, at);
+  const { built, from, to } = await buildBenchmarkInput({});
   writeFileSync(
     path.join(dir, "optimizer-input.json"),
     JSON.stringify(
@@ -80,8 +80,13 @@ async function main() {
     ) + "\n",
   );
 
+  // Zamrożony wynik benchmarku (bez czasów wykonania) — API, UI i skrypt Agenta 3 muszą dać to samo
+  const bench = stableBenchmark(await benchmark({}));
+  writeFileSync(path.join(dir, "benchmark-snapshot.json"), JSON.stringify(bench, null, 1) + "\n");
+
   console.log(`Eksport OK (dane SYNTETYCZNE, seed=${info.seed}, kotwica=${info.anchorDate}${full ? ", PEŁNY" : ", okno ±14 dni"})`);
   console.log(`  ${exportName}: ${exportData.bookings.length} rezerwacji, ${exportData.scheduleBlocks.length} bloków, ${exportData.events.length} zdarzeń, ${exportData.demandRequests.length} żądań`);
+  console.log(`  benchmark-snapshot.json: optymalizator ${bench.validated.optimizer.assignedRequests} vs FIFO ${bench.validated.fifo.assignedRequests} (Δ ${bench.validated.delta.assignedRequests} żądań, Δ ${bench.validated.delta.assignedPersonMinutes} osobo-min); OPEN ${bench.definition.openRequests}, UNFULFILLED ${bench.definition.unfulfilledRequests}`);
   console.log(`  optimizer-input.json: ${built.input.requests.length} żądań, ${built.input.slots.length} slotów, ${built.input.resources.length} zasobów`);
   await prisma.$disconnect();
 }

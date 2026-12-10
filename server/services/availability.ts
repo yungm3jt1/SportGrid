@@ -33,17 +33,35 @@ export function activeBookingWhere(at: Date) {
   };
 }
 
+/**
+ * Zajętość „na chwilę asOf” (zamrożony stan zbioru, np. benchmark): tylko rekordy utworzone do asOf,
+ * w stanie z tamtej chwili — późniejsze rezerwacje/blokady (demo, E2E) i późniejsze anulowania nie zmieniają wyniku.
+ */
+function occupyingAsOfWhere(asOf: Date) {
+  return {
+    createdAt: { lte: asOf },
+    OR: [
+      { status: { in: ["CONFIRMED" as const, "COMPLETED" as const] } },
+      { status: "CANCELLED" as const, cancelledAt: { gt: asOf } },
+      { status: { in: ["HOLD" as const, "EXPIRED" as const] }, holdExpiresAt: { gt: asOf } },
+    ],
+  };
+}
+
 export async function loadResourceContexts(
   db: Db,
   where: { resourceIds?: string[]; facilityId?: string },
   from: Date,
   to: Date,
   at: Date,
+  opts: { asOf?: Date } = {},
 ): Promise<ResourceContext[]> {
+  const asOf = opts.asOf;
   const resources = await db.resource.findMany({
     where: {
       ...(where.resourceIds ? { id: { in: where.resourceIds } } : {}),
       ...(where.facilityId ? { facilityId: where.facilityId } : {}),
+      ...(asOf ? { createdAt: { lte: asOf } } : {}),
     },
     include: { facility: { include: { school: true } } },
     orderBy: { id: "asc" },
@@ -56,10 +74,10 @@ export async function loadResourceContexts(
 
   const [blocks, bookings] = await Promise.all([
     db.scheduleBlock.findMany({
-      where: { resourceId: { in: ids }, startAt: { lt: padTo }, endAt: { gt: padFrom } },
+      where: { resourceId: { in: ids }, startAt: { lt: padTo }, endAt: { gt: padFrom }, ...(asOf ? { createdAt: { lte: asOf } } : {}) },
     }),
     db.booking.findMany({
-      where: { resourceId: { in: ids }, startAt: { lt: padTo }, endAt: { gt: padFrom }, ...activeBookingWhere(at) },
+      where: { resourceId: { in: ids }, startAt: { lt: padTo }, endAt: { gt: padFrom }, ...(asOf ? occupyingAsOfWhere(asOf) : activeBookingWhere(at)) },
       select: { id: true, resourceId: true, startAt: true, endAt: true, partySize: true },
     }),
   ]);

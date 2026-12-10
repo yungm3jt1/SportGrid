@@ -2,6 +2,7 @@ import type { User } from "@prisma/client";
 import type * as C from "@/lib/contracts/domain";
 import { prisma } from "../db";
 import { clockMode } from "../clock";
+import { warsawToUtc } from "../time";
 import { err } from "../errors";
 import { toDemand, toDevice, toEvent, toFacility, toGroup, toSchool } from "../mappers";
 
@@ -57,10 +58,13 @@ export async function listDevices(user: User, q: { facilityId?: string }, at: Da
 export async function listEvents(
   user: User,
   q: { facilityId?: string; since?: string; limit: number; severity?: C.Severity },
+  at: Date,
 ): Promise<C.Event[]> {
   const where: Record<string, unknown> = {};
   if (q.facilityId) where.facilityId = q.facilityId;
-  if (q.since) where.timestamp = { gt: new Date(q.since) };
+  // Dziennik zdarzeń to przeszłość: nigdy nie pokazujemy zdarzeń „z przyszłości” względem zegara serwera
+  // (np. serwer uruchomiony bez zegara demo przed chwilą zrzutu seeda).
+  where.timestamp = { lte: at, ...(q.since ? { gt: new Date(q.since) } : {}) };
   if (q.severity) where.severity = q.severity;
   if (user.role === "SCHOOL") {
     if (!user.schoolId) throw err.forbidden();
@@ -107,6 +111,7 @@ export async function listDemandRequests(
 
 export async function dataSourceInfo(at: Date): Promise<C.DataSourceInfo> {
   const info = await prisma.seedInfo.findUnique({ where: { id: 1 } });
+  const snapshot = info ? warsawToUtc(info.anchorDate, "08:00") : null;
   return {
     dataSource: "SYNTHETIC_DEMO",
     disclaimer:
@@ -116,5 +121,7 @@ export async function dataSourceInfo(at: Date): Promise<C.DataSourceInfo> {
     generatedAt: info?.generatedAt.toISOString() ?? null,
     serverNow: at.toISOString(),
     clockMode: clockMode(),
+    snapshotAt: snapshot?.toISOString() ?? null,
+    clockBeforeSnapshot: snapshot ? at < snapshot : false,
   };
 }

@@ -19,7 +19,7 @@ import type {
 } from "@/lib/contracts/optimizer";
 import { prisma } from "../db";
 import { config } from "../config";
-import { err } from "../errors";
+import { AppError, err } from "../errors";
 import { addDays, warsawToUtc } from "../time";
 import { priceFor } from "../domain/slots";
 import { toDemand } from "../mappers";
@@ -41,9 +41,9 @@ export async function buildOptimizerInput(
   requests: C.DemandRequest[],
   range: { from: Date; to: Date },
   at: Date,
-  opts: { enforceNow: boolean },
+  opts: { enforceNow: boolean; asOf?: Date; timeLimitMs?: number },
 ): Promise<BuiltInput> {
-  const contexts = await loadResourceContexts(prisma, {}, range.from, range.to, at);
+  const contexts = await loadResourceContexts(prisma, {}, range.from, range.to, at, { asOf: opts.asOf });
   const slots = contexts
     .flatMap((ctx) =>
       slotsForContext(ctx, { from: range.from, to: range.to, partySize: 1, now: at, enforceNow: opts.enforceNow }),
@@ -101,7 +101,7 @@ export async function buildOptimizerInput(
       from: range.from.toISOString(),
       to: range.to.toISOString(),
       // EXACT_SLOTS: kandydaci = wyłącznie całe sloty z /availability -> każdy przydział da się zarezerwować
-      options: { objective: "REQUESTS", timeLimitMs: config.optimizerTimeLimitMs, slotMode: "EXACT_SLOTS" },
+      options: { objective: "REQUESTS", timeLimitMs: opts.timeLimitMs ?? config.optimizerTimeLimitMs, slotMode: "EXACT_SLOTS" },
     },
     hasGroup: new Map(requests.map((r) => [r.id, Boolean(r.groupId)])),
     groupsOnlyResources: groupsOnly,
@@ -165,8 +165,19 @@ export function alignToSlots(
   return { assignments: out, unassigned: [...unassigned, ...extraUnassigned], stats };
 }
 
-function personMinutes(list: OptimizerAssignment[]): number {
-  return list.reduce((s, a) => s + a.partySize * Math.round((Date.parse(a.endAt) - Date.parse(a.startAt)) / 60_000), 0);
+/**
+ * JEDNA definicja (backend = packages/optimizer = UI): osobo-minuty = partySize × ŻĄDANY czas gry
+ * (servedMinutes; slot może być dłuższy, np. 60 min gry w slocie 90 min liczy się jako 60).
+ */
+function personMinutes(list: OptimizerAssignment[], requestedMinutes?: Map<string, number>): number {
+  return list.reduce((s, a) => {
+    const minutes = a.servedMinutes ?? requestedMinutes?.get(a.requestId) ?? Math.round((Date.parse(a.endAt) - Date.parse(a.startAt)) / 60_000);
+    return s + a.partySize * minutes;
+  }, 0);
+}
+
+function requestedMinutesOf(built: BuiltInput): Map<string, number> {
+  return new Map(built.input.requests.map((r) => [r.id, r.durationMinutes]));
 }
 
 function mapOptimizerError(e: unknown): never {
@@ -203,24 +214,38 @@ export async function recommend(
     metrics: {
       ...raw.metrics,
       assignedRequests: main.assignments.length,
-      assignedPersonMinutes: personMinutes(main.assignments),
+      assignedPersonMinutes: personMinutes(main.assignments, requestedMinutesOf(built)),
       baselineAssignedRequests: base.assignments.length,
-      baselineAssignedPersonMinutes: personMinutes(base.assignments),
+      baselineAssignedPersonMinutes: personMinutes(base.assignments, requestedMinutesOf(built)),
     },
     alignment: main.stats,
     baseline: { assignments: base.assignments, unassigned: base.unassigned },
   };
 }
 
-/** Domyślny zakres benchmarku: cały zbiór seeda (90 dni historii + 14 dni naprzód). */
-async function seedRange(at: Date) {
+/**
+ * ZAMROŻONA DEFINICJA BENCHMARKU (v0.3) — identyczna w API, eksporcie fixtures, UI i skrypcie Agenta 3:
+ *  - zbiór: seed + data kotwicy z SeedInfo,
+ *  - zegar: chwila zrzutu seeda = kotwica 08:00 Europe/Warsaw (NIE zegar serwera),
+ *  - stan: rezerwacje/blokady/zasoby utworzone do chwili zrzutu, w stanie z tej chwili
+ *    (późniejsze rezerwacje z demo/E2E i późniejsze anulowania nie zmieniają wyniku),
+ *  - zakres: [kotwica − 90 dni, kotwica + 14 dni), żądania OPEN + UNFULFILLED z earliestStart w zakresie,
+ *  - kandydaci: EXACT_SLOTS + allowedResourceIds (reguła „tylko grupy”), limit węzłów deterministyczny
+ *    (limit czasu podniesiony, by wynik nie zależał od szybkości maszyny),
+ *  - metryki końcowe: validated (tylko rezerwowalne); osobo-minuty = partySize × żądany czas gry.
+ */
+export const BENCHMARK_TIME_LIMIT_MS = 120_000;
+export const SNAPSHOT_LOCAL_TIME = "08:00";
+
+export async function benchmarkSnapshot() {
   const info = await prisma.seedInfo.findUnique({ where: { id: 1 } });
-  const anchor = info?.anchorDate ?? at.toISOString().slice(0, 10);
+  if (!info) throw new AppError("INVALID_STATE", "Baza nie jest zaseedowana — brak zamrożonego zbioru (npm run demo:reset)");
   return {
-    from: warsawToUtc(addDays(anchor, -90), "00:00"),
-    to: warsawToUtc(addDays(anchor, 14), "00:00"),
-    anchor: info?.anchorDate ?? null,
-    seed: info?.seed ?? null,
+    seed: info.seed,
+    anchor: info.anchorDate,
+    snapshotAt: warsawToUtc(info.anchorDate, SNAPSHOT_LOCAL_TIME),
+    from: warsawToUtc(addDays(info.anchorDate, -90), "00:00"),
+    to: warsawToUtc(addDays(info.anchorDate, 14), "00:00"),
   };
 }
 
@@ -229,8 +254,8 @@ async function seedRange(at: Date) {
  * Dla historii to symulacja kontrfaktyczna — „jak można było przydzielić zgłoszony popyt
  * do faktycznie wolnych slotów”. Używane przez endpoint i eksport dla Agenta 3.
  */
-export async function buildBenchmarkInput(q: { from?: string; to?: string }, at: Date) {
-  const def = await seedRange(at);
+export async function buildBenchmarkInput(q: { from?: string; to?: string }) {
+  const def = await benchmarkSnapshot();
   const from = q.from ? new Date(q.from) : def.from;
   const to = q.to ? new Date(q.to) : def.to;
   if (to <= from) throw err.validation("'to' musi być po 'from'");
@@ -239,13 +264,17 @@ export async function buildBenchmarkInput(q: { from?: string; to?: string }, at:
     where: { status: { in: ["OPEN", "UNFULFILLED"] }, earliestStart: { gte: from, lt: to } },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
-  const built = await buildOptimizerInput(rows.map(toDemand), { from, to }, at, { enforceNow: false });
-  return { built, from, to, seed: def.seed, anchor: def.anchor };
+  const built = await buildOptimizerInput(rows.map(toDemand), { from, to }, def.snapshotAt, {
+    enforceNow: false,
+    asOf: def.snapshotAt,
+    timeLimitMs: BENCHMARK_TIME_LIMIT_MS,
+  });
+  return { built, from, to, seed: def.seed, anchor: def.anchor, snapshotAt: def.snapshotAt };
 }
 
-export async function benchmark(q: { from?: string; to?: string }, at: Date): Promise<BenchmarkResponse> {
+export async function benchmark(q: { from?: string; to?: string }): Promise<BenchmarkResponse> {
   const provider = getOptimizerProvider();
-  const { built, from, to, seed, anchor } = await buildBenchmarkInput(q, at);
+  const { built, from, to, seed, anchor, snapshotAt } = await buildBenchmarkInput(q);
   const t0 = performance.now();
   let report;
   try {
@@ -254,17 +283,36 @@ export async function benchmark(q: { from?: string; to?: string }, at: Date): Pr
     mapOptimizerError(e);
   }
   const runtimeMs = Math.round((performance.now() - t0) * 100) / 100;
+  const openIds = new Set(
+    (await prisma.demandRequest.findMany({ where: { status: "OPEN", id: { in: built.input.requests.map((r) => r.id) } }, select: { id: true } })).map((r) => r.id),
+  );
   // Niezależna weryfikacja: liczymy WYŁĄCZNIE przydziały, które są całym wolnym slotem i nie kolidują
   // (jeden na slot EXCLUSIVE, suma osób <= pojemność slotu CAPACITY, reguła „tylko grupy”).
   const side = (list: OptimizerAssignment[] | undefined) => {
     const a = alignToSlots(built, list ?? [], []);
-    return { assignedRequests: a.assignments.length, assignedPersonMinutes: personMinutes(a.assignments), alignment: a.stats };
+    return {
+      assignedRequests: a.assignments.length,
+      assignedPersonMinutes: personMinutes(a.assignments, requestedMinutesOf(built)),
+      servedPersons: a.assignments.reduce((s, x) => s + x.partySize, 0),
+      alignment: a.stats,
+    };
   };
   const opt = side(report.assignments?.optimizer);
   const fifo = side(report.assignments?.fifo);
   return {
     dataSource: "SYNTHETIC_DEMO",
     disclaimer: DISCLAIMER,
+    definition: {
+      version: "v0.3",
+      clock: "SEED_SNAPSHOT",
+      snapshotAt: snapshotAt.toISOString(),
+      requestStatuses: ["OPEN", "UNFULFILLED"],
+      openRequests: built.input.requests.filter((r) => openIds.has(r.id)).length,
+      unfulfilledRequests: built.input.requests.length - built.input.requests.filter((r) => openIds.has(r.id)).length,
+      slotMode: "EXACT_SLOTS",
+      personMinutes: "partySize × requested durationMinutes",
+      finalMetrics: "validated",
+    },
     params: {
       seed,
       anchorDate: anchor,
@@ -285,4 +333,14 @@ export async function benchmark(q: { from?: string; to?: string }, at: Date): Pr
     },
     runtimeMs,
   };
+}
+
+/** Wynik benchmarku bez pól czasu wykonania — do porównań (API = fixtures = skrypt Agenta 3) i commitowania. */
+export function stableBenchmark(b: BenchmarkResponse) {
+  const { runtimeMs: _r, report, ...rest } = b;
+  const { optimizer, fifo, ...reportRest } = report as typeof report & { fifo: { runtimeMs?: number } };
+  const { runtimeMs: _o, ...opt } = optimizer;
+  const { runtimeMs: _f, ...base } = fifo;
+  void _r; void _o; void _f;
+  return { ...rest, report: { ...reportRest, optimizer: opt, fifo: base } };
 }
