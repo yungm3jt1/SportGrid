@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["dom", "dom.iterable", "es2023"],
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "es2023"
+    ],
     "allowJs": false,
     "skipLibCheck": true,
     "strict": true,
@@ -15,13 +19,34 @@
     "incremental": true,
     "noUncheckedIndexedAccess": false,
     "allowImportingTsExtensions": true,
-    "plugins": [{ "name": "next" }],
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
     "paths": {
-      "@/*": ["./*"],
-      "@sportgrid/optimizer": ["./packages/optimizer/src/index.ts"],
-      "@sportgrid/optimizer/benchmark": ["./packages/optimizer/src/benchmark.ts"]
+      "@/*": [
+        "./*"
+      ],
+      "@sportgrid/optimizer": [
+        "./packages/optimizer/src/index.ts"
+      ],
+      "@sportgrid/optimizer/benchmark": [
+        "./packages/optimizer/src/benchmark.ts"
+      ]
     }
   },
-  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
-  "exclude": ["node_modules", "edge", ".next", "packages"]
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts",
+    "next-env.d.ts",
+    ".next-build/types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "edge",
+    ".next",
+    "packages"
+  ]
 }

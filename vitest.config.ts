@@ -11,8 +11,9 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    // Pakiety Agenta 3 mają własne testy (node --test, *.unit.ts) — tu tylko testy backendu.
-    include: ["tests/**/*.test.ts"],
+    // Backend + testy integracyjne pakietów Agenta 3 z prawdziwym backendem (*.itest.ts).
+    // Testy jednostkowe pakietów (*.unit.ts, node --test) uruchamia `npm run test:packages`.
+    include: ["tests/**/*.test.ts", "packages/*/integration/**/*.itest.ts"],
     globalSetup: ["tests/global-setup.ts"],
     setupFiles: ["tests/setup-env.ts"],
     // Testy integracyjne współdzielą jedną bazę testową — uruchamiamy pliki sekwencyjnie.

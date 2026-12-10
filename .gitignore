@@ -18,4 +18,8 @@ Thumbs.db
 # Python (edge/vision)
 __pycache__/
 .venv/
-lib/contracts/fixtures/*.json
+lib/contracts/fixtures/*.full.json
+
+# stan symulatora urządzeń (deduplikacja komend)
+.sim-state/
+.next-build/
