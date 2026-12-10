@@ -15,6 +15,7 @@ import * as benchmarkRoute from "@/app/api/v1/optimizer/benchmark/route";
 import * as hold from "@/app/api/v1/bookings/hold/route";
 import * as pay from "@/app/api/v1/bookings/[id]/pay/route";
 import * as cancel from "@/app/api/v1/bookings/[id]/cancel/route";
+import * as facilityAdmin from "@/app/api/v1/admin/facilities/[id]/route";
 import { call, freeSlot, seedTestDb, setClock } from "./helpers";
 
 const DEMO_ANCHOR = "2026-12-11";
@@ -84,6 +85,14 @@ describe("zamrożona definicja benchmarku", () => {
     });
     const c = await call(cancel.POST, { as: "operator-01", params: { id: seeded.id }, body: { reason: "test spójności" } });
     expect(c.status).toBe(200);
+    expect(stableBenchmark(await apiBenchmark())).toEqual(first);
+  });
+
+  it("niezależny od zmiany statusu obiektu po chwili zrzutu (status zamrożony)", async () => {
+    setClock(DEMO_ANCHOR, "10:00");
+    // sala SP 104 w serwis, Orlik SP 102 (w serwisie w chwili zrzutu) z powrotem aktywny
+    expect((await call(facilityAdmin.PATCH, { as: "operator-01", method: "PATCH", params: { id: "hall-02" }, body: { status: "MAINTENANCE", statusReason: "test" } })).status).toBe(200);
+    expect((await call(facilityAdmin.PATCH, { as: "operator-01", method: "PATCH", params: { id: "pitch-02" }, body: { status: "ACTIVE" } })).status).toBe(200);
     expect(stableBenchmark(await apiBenchmark())).toEqual(first);
   });
 });

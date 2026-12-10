@@ -48,6 +48,12 @@ function occupyingAsOfWhere(asOf: Date) {
   };
 }
 
+async function snapshotFacilityStatus(db: Db): Promise<Record<string, Facility["status"]> | null> {
+  const info = await db.seedInfo.findUnique({ where: { id: 1 } });
+  const map = (info?.summary as { facilityStatusAtSnapshot?: Record<string, Facility["status"]> } | null)?.facilityStatusAtSnapshot;
+  return map ?? null;
+}
+
 export async function loadResourceContexts(
   db: Db,
   where: { resourceIds?: string[]; facilityId?: string },
@@ -82,8 +88,12 @@ export async function loadResourceContexts(
     }),
   ]);
 
+  // asOf: status obiektu z chwili zrzutu (SeedInfo), nie bieżący — zamrożony benchmark
+  const frozenStatus = asOf ? await snapshotFacilityStatus(db) : null;
+
   return resources.map((r) => {
-    const { school, ...facility } = r.facility;
+    const { school, ...facilityNow } = r.facility;
+    const facility = frozenStatus?.[facilityNow.id] ? { ...facilityNow, status: frozenStatus[facilityNow.id] } : facilityNow;
     return {
       resource: r,
       facility,

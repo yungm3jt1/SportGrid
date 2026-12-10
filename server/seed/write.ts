@@ -87,7 +87,14 @@ export async function writeDataset(
   await chunked(ds.demandRequests, 2000, (c) => prisma.demandRequest.createMany({ data: c }));
   await chunked(ds.countEvents, 2000, (c) => prisma.countEvent.createMany({ data: c }));
   await prisma.seedInfo.create({
-    data: { id: 1, seed: ds.meta.seed, anchorDate: ds.meta.anchorDate, generatedAt: new Date(), summary: ds.meta.summary },
+    data: {
+      id: 1,
+      seed: ds.meta.seed,
+      anchorDate: ds.meta.anchorDate,
+      generatedAt: new Date(),
+      // status obiektów w chwili zrzutu — benchmark zamraża go (późniejszy PATCH status nie zmienia wyniku)
+      summary: { ...ds.meta.summary, facilityStatusAtSnapshot: Object.fromEntries(ds.facilities.map((f) => [f.id, f.status ?? "ACTIVE"])) },
+    },
   });
   return tokens;
 }
