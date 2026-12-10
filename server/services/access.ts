@@ -353,19 +353,20 @@ export async function heartbeat(
   input: { doorState: C.DoorState; batteryPercent?: number; firmwareVersion?: string },
   at: Date,
 ): Promise<{ serverNow: string }> {
+  const battery = input.batteryPercent !== undefined ? Math.round(input.batteryPercent) : undefined;
   await touch(device, at, {
     doorState: input.doorState,
-    ...(input.batteryPercent !== undefined ? { batteryPercent: input.batteryPercent } : {}),
+    ...(battery !== undefined ? { batteryPercent: battery } : {}),
     ...(input.firmwareVersion ? { firmwareVersion: input.firmwareVersion } : {}),
   });
-  if (input.batteryPercent !== undefined && input.batteryPercent <= 15 && (device.batteryPercent ?? 100) > 15) {
+  if (battery !== undefined && battery <= 15 && (device.batteryPercent ?? 100) > 15) {
     await logEvent(prisma, {
       facilityId: device.facilityId,
       type: "DEVICE_BATTERY_LOW",
       severity: "WARNING",
       timestamp: at,
       deviceId: device.id,
-      message: `Niski poziom baterii (${input.batteryPercent}%)`,
+      message: `Niski poziom baterii (${battery}%)`,
     });
   }
   return { serverNow: at.toISOString() };

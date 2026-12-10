@@ -11,7 +11,12 @@
  */
 let testNow: Date | null = null;
 
-const processStart = Date.now();
+/**
+ * Start procesu — wspólny dla WSZYSTKICH modułów w procesie. Uwaga: Next ładuje bundle tras osobno,
+ * więc stała modułowa (Date.now() przy imporcie) dawałaby różne zegary w różnych trasach.
+ * performance.timeOrigin jest jeden na proces.
+ */
+const processStart = Math.round(performance.timeOrigin);
 
 function demoBase(): number | null {
   if ((process.env.DEMO_MODE ?? "").toLowerCase() !== "true") return null;

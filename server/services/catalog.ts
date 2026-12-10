@@ -24,8 +24,12 @@ export async function listGroups(user: User): Promise<C.SportsGroup[]> {
   const where =
     user.role === "RESIDENT" ? { OR: [{ leaderId: user.id }, { members: { some: { id: user.id } } }] } : {};
   const rows = await prisma.sportsGroup.findMany({ where, orderBy: { id: "asc" } });
-  return rows.map(toGroup);
+  // Tylko operator i członkowie znają lidera (ID mieszkańca); szkoła/gmina widzą nazwę i rozmiar.
+  const seesLeader = user.role === "OPERATOR" || user.role === "RESIDENT";
+  return rows.map((g) => ({ ...toGroup(g), leaderId: seesLeader ? g.leaderId : ANON }));
 }
+
+const ANON = "anonymized";
 
 /** Operator: wszystkie; szkoła: urządzenia swoich obiektów (odczyt). Mieszkaniec: tylko urządzenia obiektu,
  *  na który ma aktywny bilet (potrzebne do przycisku „Otwórz wejście”). */
@@ -69,15 +73,24 @@ export async function listEvents(
     orderBy: [{ timestamp: "desc" }, { id: "desc" }],
     take: q.limit,
   });
-  return rows.map(toEvent);
+  if (user.role === "OPERATOR") return rows.map(toEvent);
+  // Szkoła: ID mieszkańców zanonimizowane (jak w /schedule), aby nie dało się powiązać rezerwacji z osobą.
+  const actorIds = [...new Set(rows.map((e) => e.actorId).filter((x): x is string => Boolean(x)))];
+  const residents = new Set(
+    (await prisma.user.findMany({ where: { id: { in: actorIds }, role: "RESIDENT" }, select: { id: true } })).map((u) => u.id),
+  );
+  return rows.map((e) => ({ ...toEvent(e), actorId: e.actorId && residents.has(e.actorId) ? ANON : e.actorId }));
 }
 
-export async function listDemandRequests(q: {
-  status?: C.DemandStatus;
-  from?: string;
-  to?: string;
-  limit: number;
-}): Promise<C.DemandRequest[]> {
+export async function listDemandRequests(
+  user: User,
+  q: {
+    status?: C.DemandStatus;
+    from?: string;
+    to?: string;
+    limit: number;
+  },
+): Promise<C.DemandRequest[]> {
   const where: Record<string, unknown> = {};
   if (q.status) where.status = q.status;
   if (q.from) where.latestEnd = { gt: new Date(q.from) };
@@ -87,6 +100,8 @@ export async function listDemandRequests(q: {
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     take: q.limit,
   });
+  // Gmina: wyłącznie dane zagregowane/raportowe — bez ID mieszkańców.
+  if (user.role !== "OPERATOR") return rows.map((r) => ({ ...toDemand(r), userId: r.userId ? ANON : null }));
   return rows.map(toDemand);
 }
 

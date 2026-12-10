@@ -127,7 +127,8 @@ export const AckBody = z.object({
 
 export const HeartbeatBody = z.object({
   doorState: z.enum(["OPEN", "CLOSED", "UNKNOWN"]),
-  batteryPercent: z.number().int().min(0).max(100).optional(),
+  // urządzenia mogą raportować ułamki (np. 86.99) — backend zaokrągla
+  batteryPercent: z.number().min(0).max(100).optional(),
   firmwareVersion: z.string().max(50).optional(),
 });
 

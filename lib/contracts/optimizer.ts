@@ -32,6 +32,12 @@ export type RecommendResponse = OptimizerResult & {
   baseline: Pick<OptimizerResult, "assignments" | "unassigned">;
 };
 
+export interface ValidatedSide {
+  assignedRequests: number;
+  assignedPersonMinutes: number;
+  alignment: AlignmentStats;
+}
+
 export interface AlignmentStats {
   rawAssigned: number;
   bookableAssigned: number;
@@ -59,5 +65,14 @@ export interface BenchmarkResponse {
    * stosujemy tylko w /optimizer/recommend, skąd powstają rezerwacje.
    */
   report: BenchmarkReport;
+  /**
+   * Metryki KOŃCOWE: tylko przydziały zweryfikowane przez backend jako rezerwowalne
+   * (cały wolny slot z /availability, bez kolizji, z regułą „tylko grupy”). Te liczby pokazujemy w UI/speech.
+   */
+  validated: {
+    optimizer: ValidatedSide;
+    fifo: ValidatedSide;
+    delta: { assignedRequests: number; assignedPersonMinutes: number };
+  };
   runtimeMs: number;
 }

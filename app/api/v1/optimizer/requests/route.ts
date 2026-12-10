@@ -5,8 +5,8 @@ import { listDemandRequests } from "@/server/services/catalog";
 
 export const dynamic = "force-dynamic";
 
-/** [v0.2+] Zgłoszony popyt (DemandRequest[]) z bazy — dane syntetyczne. */
+/** [v0.2+] Zgłoszony popyt (DemandRequest[]) z bazy — dane syntetyczne. Gmina: bez ID mieszkańców. */
 export const GET = route(async (req) => {
-  await requireUser(req, ["OPERATOR", "MUNICIPAL"]);
-  return json({ items: await listDemandRequests(parseQuery(req, OptimizerRequestsQuery)) });
+  const user = await requireUser(req, ["OPERATOR", "MUNICIPAL"]);
+  return json({ items: await listDemandRequests(user, parseQuery(req, OptimizerRequestsQuery)) });
 });

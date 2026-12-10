@@ -60,9 +60,13 @@ export async function buildOptimizerInput(
     );
 
   const sorted = [...requests].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const groupsOnly = new Set(contexts.filter((c) => c.facility.bookingMode === "GROUPS_ONLY").map((c) => c.resource.id));
+  const openToAll = contexts.map((c) => c.resource.id).filter((id) => !groupsOnly.has(id));
   return {
     input: {
       requests: sorted.map((r) => ({
+        // osoba bez grupy nie może dostać obiektu „tylko dla grup” (ta sama reguła co w POST /bookings/hold)
+        ...(r.groupId ? {} : { allowedResourceIds: openToAll }),
         id: r.id,
         requestedSport: r.requestedSport,
         earliestStart: r.earliestStart,
@@ -96,10 +100,11 @@ export async function buildOptimizerInput(
       staffWindows,
       from: range.from.toISOString(),
       to: range.to.toISOString(),
-      options: { objective: "REQUESTS", timeLimitMs: config.optimizerTimeLimitMs },
+      // EXACT_SLOTS: kandydaci = wyłącznie całe sloty z /availability -> każdy przydział da się zarezerwować
+      options: { objective: "REQUESTS", timeLimitMs: config.optimizerTimeLimitMs, slotMode: "EXACT_SLOTS" },
     },
     hasGroup: new Map(requests.map((r) => [r.id, Boolean(r.groupId)])),
-    groupsOnlyResources: new Set(contexts.filter((c) => c.facility.bookingMode === "GROUPS_ONLY").map((c) => c.resource.id)),
+    groupsOnlyResources: groupsOnly,
     resourceById: new Map(contexts.map((c) => [c.resource.id, { mode: c.resource.mode, priceGrossGrosze: c.resource.priceGrossGrosze }])),
   };
 }
@@ -249,6 +254,14 @@ export async function benchmark(q: { from?: string; to?: string }, at: Date): Pr
     mapOptimizerError(e);
   }
   const runtimeMs = Math.round((performance.now() - t0) * 100) / 100;
+  // Niezależna weryfikacja: liczymy WYŁĄCZNIE przydziały, które są całym wolnym slotem i nie kolidują
+  // (jeden na slot EXCLUSIVE, suma osób <= pojemność slotu CAPACITY, reguła „tylko grupy”).
+  const side = (list: OptimizerAssignment[] | undefined) => {
+    const a = alignToSlots(built, list ?? [], []);
+    return { assignedRequests: a.assignments.length, assignedPersonMinutes: personMinutes(a.assignments), alignment: a.stats };
+  };
+  const opt = side(report.assignments?.optimizer);
+  const fifo = side(report.assignments?.fifo);
   return {
     dataSource: "SYNTHETIC_DEMO",
     disclaimer: DISCLAIMER,
@@ -262,6 +275,14 @@ export async function benchmark(q: { from?: string; to?: string }, at: Date): Pr
       totalResources: built.input.resources.length,
     },
     report,
+    validated: {
+      optimizer: opt,
+      fifo,
+      delta: {
+        assignedRequests: opt.assignedRequests - fifo.assignedRequests,
+        assignedPersonMinutes: opt.assignedPersonMinutes - fifo.assignedPersonMinutes,
+      },
+    },
     runtimeMs,
   };
 }
