@@ -1,0 +1,13 @@
+{
+  "name": "sportgrid-e2e",
+  "private": true,
+  "description": "E2E UI (Agent 1) — Playwright na rzeczywistym backendzie i seedzie. Osobny pakiet, żeby nie zmieniać root lockfile.",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "install-browsers": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1"
+  }
+}
