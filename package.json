@@ -29,7 +29,8 @@
     "setup": "npm run db:up && npm run db:migrate && npm run db:seed",
     "check": "npm run typecheck && npm run lint && npm test",
     "postinstall": "prisma generate",
-    "test:e2e": "tsx scripts/run-e2e.ts"
+    "test:e2e": "tsx scripts/run-e2e.ts",
+    "demo": "tsx scripts/demo.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

@@ -24,3 +24,4 @@ lib/contracts/fixtures/*.full.json
 .sim-state/
 .next-build/
 .next-e2e/
+.next-demo/

@@ -20,6 +20,7 @@ npm run test:e2e       # izolowane: baza sportgrid_e2e, build .next-e2e, serwer 
 
 | Komenda | Co robi |
 |---|---|
+| `npm run demo [-- A/B/D] [--sim]` | **Jedna komenda demo**: baza → migracje → reset → build produkcyjny → serwer :3000 z zegarem scenariusza → kontrola `/meta`. |
 | `npm run demo:reset` | **Reset przed demo** (tylko lokalna baza): migracje → seed z kotwicą `2026-12-11` (lub `SEED_DEMO_DATE`) → eksport JSON + `benchmark-snapshot.json` → ściągawka. Powtarzalny, deterministyczny. |
 | `npm run test:e2e [-- <args playwright>]` | Playwright na **osobnej** bazie (`sportgrid_e2e`), osobnym katalogu builda (`.next-e2e`) i porcie (3200) z zegarem demo — nie dotyka bazy dev ani działającego `next dev`. `E2E_CLOCK`, `E2E_PORT`, `E2E_SKIP_BUILD=1`. |
 | `npm run db:seed` | Czyści i wypełnia bazę zbiorem demo. Data kotwicy: `SEED_DEMO_DATE` (w `.env.example` zamrożona na 2026-12-11). |
@@ -67,15 +68,21 @@ Przygotowanie: `npm run demo:reset`, potem `npm run demo:info` podaje dokładne 
 
 Fizyczny ESP32: firmware w `edge/esp32/` (Agent 3) — **nieprzetestowany na sprzęcie**. Ścieżka sprzętowa używa tego samego device API co symulator (przetestowanego); tokeny per urządzenie przez `DEVICE_TOKEN_<ID>`, `.secrets/device-tokens.json` lub `POST /admin/devices/:id/token`. Licznik OpenCV (`edge/vision/`) — niezweryfikowany na prawdziwym nagraniu (wg dokumentacji Agenta 3).
 
-### Runbook demo (produkcyjnie, lokalnie, bez zewnętrznych usług)
+### Runbook demo — jedna komenda (produkcyjny build, lokalnie, bez zewnętrznych usług)
 
-1. `git clone … && cd SportGrid && cp .env.example .env && npm ci` (Docker uruchomiony).
-2. `npm run setup` (pierwszy raz) lub `npm run demo:reset` (każdy kolejny reset; deterministyczny).
-3. Ustaw w `.env` zegar scenariusza: `DEMO_CLOCK_START` z `npm run demo:info` (B: `2026-12-15T17:25:00.000Z`, D: `2026-12-16T15:55:00.000Z`, domyślnie `2026-12-11T10:00:00+01:00`).
-4. `npm run build && npm start` (http://localhost:3000). Obok działającego `next dev`: `NEXT_DIST_DIR=.next-build`.
-5. Opcjonalnie symulator: `SEED_HTTP_POLL_DEVICES=dev-hall-02-entrance npm run demo:reset`, restart serwera, `npm run sim -- dev-hall-02-entrance`.
-6. Kontrola przed wejściem: `curl localhost:3000/api/v1/meta` → `clockMode: DEMO_OFFSET`, `clockBeforeSnapshot: false`, `anchorDate: 2026-12-11`.
-7. Zapas: `npm run check` i `npm run test:e2e` przed demo; w razie awarii bazy — `npm run demo:reset` (≈ 15 s).
+```bash
+git clone … && cd SportGrid && cp .env.example .env && npm ci     # raz; Docker uruchomiony
+npm run demo            # scenariusz A (2026-12-11 10:00): rezerwacja, płatność, bilet, szkoła, dopasowanie, konfiguracja
+npm run demo -- B       # scenariusz B (15.12 18:25): otwarcie wejścia res-001 -> ACK
+npm run demo -- D       # scenariusz D (16.12 16:55): awaria kołowrotu basenu -> plan B
+npm run demo -- B --sim # B, zamek obsługuje proces symulatora Agenta 3 (HTTP_POLL)
+```
+
+`npm run demo`: baza (`docker compose up --wait`) → migracje → **reset** do zamrożonego seeda → build produkcyjny (`.next-demo`) → `next start` na :3000 z zegarem scenariusza → kontrola `/api/v1/meta` (`clockMode=DEMO_OFFSET`, `clockBeforeSnapshot=false`, `anchorDate=2026-12-11`). Ctrl+C zatrzymuje. Opcje: `--no-reset`, `--skip-build` (szybki restart, ≈ 10 s), `DEMO_PORT`.
+
+Reset w trakcie prezentacji: Ctrl+C → `npm run demo -- <scenariusz> --skip-build` (reset danych + start). Sam reset bez serwera: `npm run demo:reset`.
+
+Zapas przed wejściem: `npm run check` i `npm run test:e2e`. Plain `npm start` **nie** włącza trybu demo (patrz „Ograniczenia” — blokada produkcyjna).
 
 ## Konta demo
 
@@ -184,11 +191,12 @@ Każda zmiana zapisuje zdarzenie audytowe (`FACILITY_CREATED`, `RESOURCE_CREATED
 - Płatności to mock (`provider=MOCK`), zwroty rejestrowane jako status `REFUNDED`. Brak integracji ESOK/PSP.
 - Personel basenu modelowany jako okna MOSiR (ratownik na dyżurze w całym oknie).
 - Licznik wejść to szacunek/alert dla operatora — nie blokuje wejścia, nie identyfikuje osób.
-- `DEMO_MODE=true` pozwala zalogować się jako dowolne konto z bazy (wszystkie są syntetyczne). Nigdy nie włączać przy prawdziwych danych.
+- `DEMO_MODE=true` pozwala zalogować się jako dowolne konto z bazy (wszystkie są syntetyczne). **Blokada produkcyjna:** przy `NODE_ENV=production` tryb demo (logowanie demo i zegar demo) wymaga dodatkowo `DEMO_DEPLOYMENT_ACK=synthetic-local-demo` — ustawiają je wyłącznie `npm run demo` i `npm run test:e2e`, nie `.env.example`. Demo-login działa tylko na bazie z markerem syntetycznego seeda (`SeedInfo`), a w produkcji bez demo odrzucane są deweloperskie sekrety z `.env.example`. Zweryfikowane testem (`tests/demo-guard.test.ts`) i na żywym `next start` (404 + ostrzeżenie w logu).
 - Hold nie jest idempotentny po kluczu (podwójne kliknięcie na EXCLUSIVE kończy się 409 dla drugiego żądania, na basenie mogą powstać dwie blokady tego samego użytkownika — limit 3 aktywnych).
 - Testowane: logika symulatora Agenta 3 przeciw prawdziwym handlerom (in-process) oraz osobne procesy serwer + symulator po HTTP na localhost. **Nie testowano fizycznego ESP32 ani HTTPS z certyfikatem w sieci demo.**
 - Windows: przy działającym `next dev` `prisma generate` (postinstall) może zgłosić `EPERM` (zablokowany plik silnika) — zatrzymaj serwer i powtórz `npm install`.
 - Firmware ESP32 (`edge/esp32/`) i licznik OpenCV (`edge/vision/`) istnieją, ale **nie były uruchomione na fizycznym sprzęcie ani na prawdziwym nagraniu**. Zweryfikowany jest wyłącznie symulator i device API.
-- Benchmark zamraża zasoby, rezerwacje i blokady na chwilę zrzutu, ale `status` obiektu (np. serwis ustawiony w demo) jest bieżący.
+- Benchmark zamraża zasoby, rezerwacje, blokady **i status obiektów** na chwilę zrzutu (status z `SeedInfo`); obiekty utworzone później w nim nie występują — z definicji (działają w dostępności, rezerwacji, `/recommend` i dostępie).
+- Szkoła utworzona przez konfigurację nie ma konta dyrekcji (rola `SCHOOL`) — tworzenie kont jest poza zakresem MVP; harmonogram takiego obiektu prowadzi operator.
 - Konfiguracja obiektów (MVP): tworzenie i zmiana statusu/reguł; brak usuwania i edycji zasobów/okien.
 - `POST /bookings/hold` zwraca **201 Created** (kontrakt nie określa kodu; klient UI używa `res.ok`).
