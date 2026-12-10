@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { getApi, ROLE_LABEL, userMessage, type Role, type User } from "@/lib/client";
@@ -40,8 +41,10 @@ export function DemoLogin() {
     try {
       const { user } = await getApi().demoLogin(u.id);
       const home = HOME_BY_ROLE[user.role];
-      // powrót tylko na stronę własnej sekcji (ochrona przed open redirect i złą rolą)
-      router.push(next && next.startsWith(home) ? next : home);
+      // powrót tylko na ścieżkę tej aplikacji (ochrona przed open redirect: „//host”, „http:”)
+      const safe = next && next.startsWith("/") && !next.startsWith("//") ? next : null;
+      const staffArea = /^\/(operator|school|municipal)(\/|$)/;
+      router.push(safe && (user.role === "RESIDENT" ? !staffArea.test(safe) : safe.startsWith(home)) ? safe : home);
     } catch (e) {
       setError(e);
       setPending(null);
@@ -58,10 +61,10 @@ export function DemoLogin() {
           </span>
           <span className="text-lg font-semibold">SportGrid</span>
         </div>
-        <h1 className="mt-6 max-w-2xl text-3xl font-semibold tracking-tight sm:text-4xl">Sport po dzwonku — szkolne boiska, sale i basen po lekcjach</h1>
+        <h1 className="mt-6 max-w-2xl text-3xl font-semibold tracking-tight sm:text-4xl">Zaloguj się</h1>
         <p className="mt-3 max-w-2xl text-[17px] text-ink-muted">
-          Pilotaż dotyczy <strong className="text-ink">małych obiektów przyszkolnych</strong>: Orlików, sal gimnastycznych i szkolnego basenu. Nie obejmuje dużych
-          obiektów MOSiR. Szkoła ma pierwszeństwo, MOSiR obsługuje rezerwacje po lekcjach, a algorytm dopasowuje grupy do wolnych terminów.
+          Wersja demonstracyjna: wybierz konto. Mieszkańcy mogą też szukać obiektów bez logowania —{" "}
+          <Link href="/" className="font-medium text-brand underline">przejdź do wyszukiwarki</Link>.
         </p>
 
         <section aria-labelledby="accounts" className="mt-10">

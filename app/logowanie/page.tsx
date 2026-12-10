@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { DemoLogin } from "@/components/auth/DemoLogin";
 
-export const metadata: Metadata = { title: "Wybierz konto demo" };
+export const metadata: Metadata = { title: "Logowanie" };
 
-export default function Home() {
+export default function LoginPage() {
   return (
     <Suspense>
       <DemoLogin />

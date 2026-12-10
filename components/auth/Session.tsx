@@ -26,7 +26,7 @@ export function useSession(): SessionValue {
 }
 
 export const HOME_BY_ROLE: Record<Role, string> = {
-  RESIDENT: "/app",
+  RESIDENT: "/",
   SCHOOL: "/school",
   OPERATOR: "/operator",
   MUNICIPAL: "/municipal",
@@ -34,7 +34,7 @@ export const HOME_BY_ROLE: Record<Role, string> = {
 
 /**
  * Wymaga sesji i jednej z ról. Rola pochodzi z GET /me (z bazy), UI jej nie ustala.
- * 401 -> ekran wyboru konta demo z powrotem na tę stronę.
+ * 401 -> /logowanie (konta demo) z powrotem na tę stronę.
  */
 export function RoleGate({ roles, children }: { roles: Role[]; children: ReactNode }) {
   const router = useRouter();
@@ -52,7 +52,7 @@ export function RoleGate({ roles, children }: { roles: Role[]; children: ReactNo
       setState({ user, meta, skewMs });
     } catch (e) {
       if (isApiError(e) && e.status === 401) {
-        router.replace(`/?next=${encodeURIComponent(pathname)}`);
+        router.replace(`/logowanie?next=${encodeURIComponent(pathname)}`);
         return;
       }
       setState({ skewMs: 0, error: e });
@@ -67,7 +67,7 @@ export function RoleGate({ roles, children }: { roles: Role[]; children: ReactNo
 
   const logout = useCallback(async () => {
     await getApi().logout().catch(() => undefined);
-    router.replace("/");
+    router.replace("/logowanie");
   }, [router]);
 
   const value = useMemo<SessionValue | null>(

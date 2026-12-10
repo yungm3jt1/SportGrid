@@ -10,10 +10,10 @@ import { ACCOUNTS, expectNoHorizontalScroll, loginAs, watchConsole } from "./hel
 const OUT = path.join(process.env.E2E_ARTIFACTS ?? path.join(os.tmpdir(), "sportgrid-e2e"), "screens");
 
 const PAGES: [string, string, string][] = [
-  ["-", "/", "01-start"],
-  [ACCOUNTS.resident, "/app", "02-mieszkaniec-szukaj"],
-  [ACCOUNTS.resident, "/app/facility/pool-01", "03-mieszkaniec-basen"],
-  [ACCOUNTS.resident, "/app/bookings", "04-mieszkaniec-rezerwacje"],
+  ["-", "/", "01-start-gosc"],
+  ["-", "/logowanie", "02-logowanie"],
+  ["-", "/obiekty/pool-01", "03-obiekt-basen"],
+  [ACCOUNTS.resident, "/moje", "04-mieszkaniec-rezerwacje"],
   [ACCOUNTS.school, "/school", "05-szkola-harmonogram"],
   [ACCOUNTS.school, "/school/report", "06-szkola-raport"],
   [ACCOUNTS.operator, "/operator", "07-operator-pulpit"],
@@ -46,7 +46,7 @@ test("zrzut bilet aktywny + otwarcie (zegar demo) @screens @responsive", async (
   const items = (await (await page.request.get("/api/v1/bookings?limit=1000")).json()).items as { id: string; status: string; startAt: string; endAt: string }[];
   const active = items.find((b) => b.status === "CONFIRMED" && Date.parse(b.startAt) - 15 * 60000 <= now && now < Date.parse(b.endAt));
   test.skip(!active, "Brak aktywnej rezerwacji (wymaga zegara demo).");
-  await page.goto(`/app/bookings/${active!.id}`);
+  await page.goto(`/moje/${active!.id}`);
   await expect(page.getByTestId("ticket")).toBeVisible();
   await page.screenshot({ path: path.join(OUT, info.project.name, "14-mieszkaniec-bilet.png"), fullPage: true });
 });

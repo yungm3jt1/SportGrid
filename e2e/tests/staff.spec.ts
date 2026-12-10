@@ -101,7 +101,7 @@ test.describe("gmina i dostęp", () => {
 
   test("bez sesji: przekierowanie na wybór konta demo z powrotem po zalogowaniu", async ({ page }) => {
     await page.goto("/operator/allocation");
-    await expect(page).toHaveURL(/\/\?next=%2Foperator%2Fallocation/);
+    await expect(page).toHaveURL(/\/logowanie\?next=%2Foperator%2Fallocation/);
     await page.getByTestId("login-operator-01").click();
     await expect(page).toHaveURL(/\/operator\/allocation$/);
   });
@@ -109,8 +109,9 @@ test.describe("gmina i dostęp", () => {
 
 test("główne ekrany bez poziomego scrolla (375 px / tablet) @responsive", async ({ page }) => {
   for (const [user, path] of [
-    [ACCOUNTS.resident, "/app"],
-    [ACCOUNTS.resident, "/app/bookings"],
+    [ACCOUNTS.resident, "/"],
+    [ACCOUNTS.resident, "/moje"],
+    [ACCOUNTS.resident, "/obiekty/pool-01"],
     [ACCOUNTS.school, "/school"],
     [ACCOUNTS.operator, "/operator"],
     [ACCOUNTS.operator, "/operator/allocation"],

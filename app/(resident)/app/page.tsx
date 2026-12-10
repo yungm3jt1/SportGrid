@@ -1,12 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { Discover } from "@/components/discover/Discover";
-
-export default function DiscoverPage() {
-  return (
-    <>
-      <h1 className="sr-only">Znajdź wolny termin</h1>
-      <Discover />
-    </>
-  );
+/** Stary adres (v1/v2) → publiczne odkrywanie. */
+export default function LegacyApp() {
+  redirect("/");
 }
