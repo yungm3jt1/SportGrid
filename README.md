@@ -9,17 +9,20 @@ Rezerwacje i dopasowanie terminów w **małych obiektach przyszkolnych** (Orliki
 Wymagania: Node ≥ 22.18, Docker (PostgreSQL 17 w kontenerze). Bez kluczy API i zewnętrznych usług.
 
 ```bash
-cp .env.example .env
+cp .env.example .env   # zamrożone: SEED_DEMO_DATE=2026-12-11, DEMO_CLOCK_START=2026-12-11T10:00+01:00
 npm ci
 npm run setup          # docker compose up --wait (Postgres :5433) + migracje + seed
 npm run dev            # http://localhost:3000  (API: /api/v1)
-npm run check          # typecheck + lint + wszystkie testy
+npm run check          # typecheck + lint + wszystkie testy (backend, integracje, pakiety)
+# E2E (Playwright, Agent 1) — jednorazowo: npm --prefix e2e ci && npx --prefix e2e playwright install chromium
+npm run test:e2e       # izolowane: baza sportgrid_e2e, build .next-e2e, serwer :3200, zegar scenariusza B
 ```
 
 | Komenda | Co robi |
 |---|---|
-| `npm run demo:reset` | **Reset przed demo** (tylko lokalna baza): migracje → seed z kotwicą `2026-12-11` (lub `SEED_DEMO_DATE`) → eksport JSON → ściągawka. Powtarzalny, deterministyczny. |
-| `npm run db:seed` | Czyści i wypełnia bazę zbiorem demo. Data kotwicy: `SEED_DEMO_DATE` (domyślnie dziś). |
+| `npm run demo:reset` | **Reset przed demo** (tylko lokalna baza): migracje → seed z kotwicą `2026-12-11` (lub `SEED_DEMO_DATE`) → eksport JSON + `benchmark-snapshot.json` → ściągawka. Powtarzalny, deterministyczny. |
+| `npm run test:e2e [-- <args playwright>]` | Playwright na **osobnej** bazie (`sportgrid_e2e`), osobnym katalogu builda (`.next-e2e`) i porcie (3200) z zegarem demo — nie dotyka bazy dev ani działającego `next dev`. `E2E_CLOCK`, `E2E_PORT`, `E2E_SKIP_BUILD=1`. |
+| `npm run db:seed` | Czyści i wypełnia bazę zbiorem demo. Data kotwicy: `SEED_DEMO_DATE` (w `.env.example` zamrożona na 2026-12-11). |
 | `npm run db:reset` | Reset schematu + seed. |
 | `npm run db:export` | Eksport JSON (patrz „Wspólny zbiór danych”). `-- --full` — pełne 90+14 dni. |
 | `npm run demo:info` | Ściągawka: konta, rezerwacje konta demo, gotowe `DEMO_CLOCK_START` dla scenariuszy, urządzenia. |
@@ -32,9 +35,20 @@ npm run check          # typecheck + lint + wszystkie testy
 `lib/contracts/fixtures/` (commitowane, deterministyczne — dwa niezależne seedy dają identyczne pliki):
 
 - `seed-export.json` — kształty dokładnie jak odpowiedzi API (te same mappery): obiekty, szkoły, grupy, użytkownicy (bez maili), urządzenia, popyt w całości; rezerwacje, bloki i zdarzenia w oknie kotwica ±14 dni. Do mocków UI i E2E bez bazy.
-- `optimizer-input.json` — pełny `OptimizerInput` benchmarku (148 żądań, 1418 slotów): `node packages/optimizer/scripts/benchmark.ts --input lib/contracts/fixtures/optimizer-input.json`.
+- `optimizer-input.json` — pełny `OptimizerInput` benchmarku (151 żądań, 1418 slotów): `node packages/optimizer/scripts/benchmark.ts --input lib/contracts/fixtures/optimizer-input.json`.
+- `benchmark-snapshot.json` — wynik `GET /optimizer/benchmark` dla tego zbioru (bez czasów wykonania). Test `tests/benchmark-consistency.test.ts` sprawdza, że API = ten plik = skrypt Agenta 3.
 
-Regeneracja: `npm run demo:reset` (zawiera eksport).
+Regeneracja: `npm run demo:reset` (zawiera eksport). Bez naruszania bazy dev: `DATABASE_URL=…/sportgrid_fixtures SEED_TOKENS_FILE=.secrets/device-tokens.fixtures.json npm run demo:reset`.
+
+### Korekty danych (10.12.2026)
+
+- **Basen:** 30 historycznych żądań pływania miało 60 min, a basen oferuje wyłącznie sesje 45 min (błąd generatora: każdy zasób inny niż 90-min dostawał 60 min). Teraz czas żądania = długość slotu zasobu (sala 90 min: 90 lub 60). **Celowo** pozostawiono 3 żądania 60 min (2 × `UNFULFILLED`/`DURATION_EXCEEDS_SESSION`, 1 × `OPEN`) jako edge case niewykonalności — `summary.intentionallyImpossibleRequests = 3`.
+- **Rekordy „z przyszłości”:** 5 rezerwacji utworzonych dokładnie w chwili zrzutu dawało potwierdzenia i płatności po niej, 1 planowany blok szkoły miał `createdAt` po zrzucie. Poprawione bez dodatkowego losowania (reszta zbioru bez zmian); test `tests/seed-quality.test.ts` pilnuje, że żadna tabela nie ma rekordów po chwili zrzutu.
+- Korekty nie dostrajają wyników algorytmu — oba podejścia (optymalizator i FIFO) dostały te same, poprawione żądania.
+
+### Zegar
+
+Chwila zrzutu seeda = kotwica 08:00 Europe/Warsaw (`/meta.snapshotAt`). Zegar serwera w demo (`DEMO_CLOCK_START`) musi być po niej — inaczej część historii wyglądałaby na przyszłość (`/meta.clockBeforeSnapshot = true`; `/events` i tak nie zwraca zdarzeń po zegarze serwera). Benchmark NIE używa zegara serwera — patrz „Algorytm alokacji”.
 
 ## Scenariusze demo (deterministyczne)
 
@@ -49,7 +63,19 @@ Przygotowanie: `npm run demo:reset`, potem `npm run demo:info` podaje dokładne 
 | D | `res-001` | basen 16.12, 17:00 — kołowrót w awarii → 503, plan B, zdarzenie CRITICAL; brak fałszywego sukcesu | `2026-12-16T15:55:00.000Z` |
 | Szkoła | `school-04-admin` | harmonogram, blok w wolnym terminie (slot znika u mieszkańca), blok na potwierdzoną rezerwację → 409 z listą ID; anulowana rezerwacja `res-001` 14.12 (zmiana planu szkoły, zwrot mock) | dowolny |
 
-Fizyczny ESP32: **nieprzetestowany** w tym repo (brak firmware w `edge/`). Ścieżka sprzętowa używa tego samego device API co symulator; tokeny per urządzenie przez `DEVICE_TOKEN_<ID>` lub `.secrets/device-tokens.json`.
+| Konfiguracja | `operator-01` | nowy obiekt bez zmian w kodzie: szkoła → obiekt + strefy → zasób → godziny → urządzenia → aktywacja (API `/admin/*`, UI Agenta 1 w `/operator/facilities`) | dowolny |
+
+Fizyczny ESP32: firmware w `edge/esp32/` (Agent 3) — **nieprzetestowany na sprzęcie**. Ścieżka sprzętowa używa tego samego device API co symulator (przetestowanego); tokeny per urządzenie przez `DEVICE_TOKEN_<ID>`, `.secrets/device-tokens.json` lub `POST /admin/devices/:id/token`. Licznik OpenCV (`edge/vision/`) — niezweryfikowany na prawdziwym nagraniu (wg dokumentacji Agenta 3).
+
+### Runbook demo (produkcyjnie, lokalnie, bez zewnętrznych usług)
+
+1. `git clone … && cd SportGrid && cp .env.example .env && npm ci` (Docker uruchomiony).
+2. `npm run setup` (pierwszy raz) lub `npm run demo:reset` (każdy kolejny reset; deterministyczny).
+3. Ustaw w `.env` zegar scenariusza: `DEMO_CLOCK_START` z `npm run demo:info` (B: `2026-12-15T17:25:00.000Z`, D: `2026-12-16T15:55:00.000Z`, domyślnie `2026-12-11T10:00:00+01:00`).
+4. `npm run build && npm start` (http://localhost:3000). Obok działającego `next dev`: `NEXT_DIST_DIR=.next-build`.
+5. Opcjonalnie symulator: `SEED_HTTP_POLL_DEVICES=dev-hall-02-entrance npm run demo:reset`, restart serwera, `npm run sim -- dev-hall-02-entrance`.
+6. Kontrola przed wejściem: `curl localhost:3000/api/v1/meta` → `clockMode: DEMO_OFFSET`, `clockBeforeSnapshot: false`, `anchorDate: 2026-12-11`.
+7. Zapas: `npm run check` i `npm run test:e2e` przed demo; w razie awarii bazy — `npm run demo:reset` (≈ 15 s).
 
 ## Konta demo
 
@@ -112,6 +138,7 @@ Błędy: `{ "error": { "code", "message", "details?" } }` — 401/403/404/409/41
 | `POST /optimizer/recommend` | operator |
 | `GET /optimizer/requests`* · `GET /optimizer/benchmark`* · `GET /reports/summary`* | operator, gmina (odczyt); raport też szkoła |
 | `GET /groups`*, `POST /auth/demo-login`*, `GET /auth/demo-accounts`*, `POST /auth/logout`* | jw. |
+| `POST /admin/schools` · `POST /admin/facilities` · `PATCH /admin/facilities/:id` · `POST /admin/facilities/:id/zones` · `…/resources` · `…/opening-hours` · `…/devices` · `POST /admin/devices/:id/token`** | tylko operator |
 
 \* addytywne rozszerzenia v0.2 (nie łamią v1).
 
@@ -123,7 +150,31 @@ Rezerwowalność: adapter wywołuje algorytm w trybie `slotMode: "EXACT_SLOTS"` 
 
 Benchmark `GET /optimizer/benchmark` (domyślnie cały zbiór 90+14 dni) uruchamia `runBenchmark` z pakietu: optymalizator per dzień vs FIFO globalnie, te same żądania (`OPEN` + `UNFULFILLED`), sloty i ograniczenia. **Metryki końcowe to `validated`** — liczą wyłącznie przydziały zweryfikowane przez backend jako rezerwowalne. Liczony na żywo przy każdym wywołaniu — nie wpisujcie wyników na sztywno. Dla historii to symulacja kontrfaktyczna („jak można było przydzielić zgłoszony popyt do faktycznie wolnych slotów”), nie prognoza.
 
-Wynik na zbiorze seeda (kotwica 2026-12-11, policzony 10.12, dane SYNTETYCZNE): 148 żądań, 1418 slotów — optymalizator **45**, FIFO **43** (+2 grupy, +3000 osobo-minut), 0 odrzuceń przy weryfikacji, 66/66 partycji dziennych z udowodnionym optimum (względem zbioru kandydatów). Dla otwartego popytu na 14 dni (`/recommend`, 63 żądania) oba podejścia dają 22. Różnica jest umiarkowana i zależy od konkurencji o te same sloty — to nie jest prognoza dla MOSiR.
+**Zamrożona definicja (v0.3)** — identyczna w API, fixtures, UI i skrypcie Agenta 3:
+
+| Element | Definicja |
+|---|---|
+| Zbiór | seed `20261211`, kotwica `2026-12-11` (SeedInfo) |
+| Zegar | chwila zrzutu = kotwica 08:00 Europe/Warsaw — **nie** zegar serwera |
+| Stan | rezerwacje, blokady i zasoby utworzone do chwili zrzutu, w stanie z tej chwili (demo/E2E/nowe obiekty nie zmieniają wyniku) |
+| Zakres i żądania | [kotwica − 90 dni, kotwica + 14 dni); `OPEN` + `UNFULFILLED` z `earliestStart` w zakresie |
+| Kandydaci | `EXACT_SLOTS` + `allowedResourceIds`; limit węzłów deterministyczny (limit czasu 120 s, by wynik nie zależał od maszyny) |
+| Metryki końcowe | `validated` (tylko rezerwowalne). Osobo-minuty = partySize × **żądany** czas gry. Uczestnicy = suma partySize |
+
+Wynik (dane SYNTETYCZNE, `benchmark-snapshot.json`): 151 żądań (64 `OPEN` + 87 `UNFULFILLED`), 1418 slotów, 6 zasobów — optymalizator **62**, FIFO **60** (+2 żądania), uczestnicy **575** vs **534** (+41), osobo-minuty gry **33 480** vs **31 020** (+2 460); 0 przydziałów nierezerwowalnych, 66/66 partycji dziennych z udowodnionym optimum (względem zbioru kandydatów). Wcześniejsze „+3000” to te same przydziały liczone długością slotu (60 min gry w slocie 90 min = 90) — teraz raportowane osobno jako `bookedSlotPersonMinutes` w skrypcie Agenta 3. `/optimizer/recommend` jest operacyjne (żywy zegar i stan), więc jego liczby różnią się od benchmarku z definicji. Różnica optymalizator−FIFO jest umiarkowana i zależy od konkurencji o te same sloty — to nie jest prognoza dla MOSiR.
+
+### Konfiguracja nowego obiektu (v0.3, bez zmian w kodzie)
+
+Kolejność (schematy Zod: `lib/contracts/api.ts`, sekcja „Konfiguracja obiektów”; test: `tests/facility-config.test.ts`):
+
+1. `POST /admin/schools` — szkoła-gospodarz z regułami (okna, wyprzedzenie, święta).
+2. `POST /admin/facilities` — obiekt (`kind`: PITCH/HALL/POOL/**OTHER**), reguły (limit osób, nadzór `requiresStaff`, bufor, `INSTANT`/`GROUPS_ONLY`), dostępność OzN, strefy dostępu. Startuje jako `DISABLED`.
+3. `POST /admin/facilities/:id/resources` — zasób: `EXCLUSIVE`/`CAPACITY`, długość slotu (15–240 min), pojemność (≤ limit obiektu), cena (grosze), sporty (kody wielkimi literami, np. `TENNIS`), wymagane strefy (tylko z tego obiektu).
+4. `POST /admin/facilities/:id/opening-hours` — tygodniowe okna (np. pn–pt 16:00–20:00) materializowane jako okna MOSiR na ≤ 92 dni; idempotentne, nakładanie → 409. Przy `requiresStaff` okna = dyżur personelu.
+5. `POST /admin/facilities/:id/devices` — urządzenie w strefie; `HTTP_POLL` zwraca `deviceToken` **jednorazowo** (w bazie tylko hash), rotacja: `POST /admin/devices/:id/token`.
+6. `PATCH /admin/facilities/:id {"status":"ACTIVE"}` — tylko gdy są zasoby i godziny. Od tej chwili dostępność, hold, płatność, bilet i otwieranie działają tą samą ścieżką co dla obiektów z seeda.
+
+Każda zmiana zapisuje zdarzenie audytowe (`FACILITY_CREATED`, `RESOURCE_CREATED`, `OPENING_HOURS_SET`, `DEVICE_PROVISIONED`, …). Migracja addytywna (`FacilityKind.OTHER`, `createdAt` dla obiektu/zasobu) — istniejące dane i zachowanie bez zmian. Brak usuwania/edycji zasobów i okien (MVP) — wyłączenie przez `status`.
 
 ## Ograniczenia i kompromisy (uczciwie)
 
@@ -137,3 +188,7 @@ Wynik na zbiorze seeda (kotwica 2026-12-11, policzony 10.12, dane SYNTETYCZNE): 
 - Hold nie jest idempotentny po kluczu (podwójne kliknięcie na EXCLUSIVE kończy się 409 dla drugiego żądania, na basenie mogą powstać dwie blokady tego samego użytkownika — limit 3 aktywnych).
 - Testowane: logika symulatora Agenta 3 przeciw prawdziwym handlerom (in-process) oraz osobne procesy serwer + symulator po HTTP na localhost. **Nie testowano fizycznego ESP32 ani HTTPS z certyfikatem w sieci demo.**
 - Windows: przy działającym `next dev` `prisma generate` (postinstall) może zgłosić `EPERM` (zablokowany plik silnika) — zatrzymaj serwer i powtórz `npm install`.
+- Firmware ESP32 (`edge/esp32/`) i licznik OpenCV (`edge/vision/`) istnieją, ale **nie były uruchomione na fizycznym sprzęcie ani na prawdziwym nagraniu**. Zweryfikowany jest wyłącznie symulator i device API.
+- Benchmark zamraża zasoby, rezerwacje i blokady na chwilę zrzutu, ale `status` obiektu (np. serwis ustawiony w demo) jest bieżący.
+- Konfiguracja obiektów (MVP): tworzenie i zmiana statusu/reguł; brak usuwania i edycji zasobów/okien.
+- `POST /bookings/hold` zwraca **201 Created** (kontrakt nie określa kodu; klient UI używa `res.ok`).
