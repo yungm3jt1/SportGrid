@@ -26,19 +26,20 @@ export function AuthSheet() {
   const auth = state.auth;
 
   const rootRef = useRef<HTMLDivElement>(null);
-  const phoneRef = useRef<HTMLInputElement>(null);
-  const codeRef = useRef<HTMLInputElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
   const phoneTitleId = useId();
   const codeTitleId = useId();
 
   // closeAuth sam odmawia w trakcie wysyłania/sprawdzania (jak zablokowane tło w prototypie).
   useModalFocus(view.open, rootRef, actions.closeAuth);
 
-  // Każdy krok ma jedno pole — dajemy mu fokus, żeby od razu wyskoczyła klawiatura numeryczna.
+  // Fokus przy otwarciu i zmianie kroku idzie na sam arkusz (czytnik ogłosi dialog), a nie na pole:
+  // pole z fokusem pokazuje biały pierścień :focus-visible, którego prototyp w tym stanie nie ma
+  // (prototyp nie ustawiał fokusu wcale). Pierścień pojawia się dopiero, gdy użytkownik wejdzie w pole.
   const focusKey = !view.open ? "closed" : view.codeStep ? "code" : "phone";
   useEffect(() => {
     if (focusKey === "closed") return;
-    (focusKey === "code" ? codeRef.current : phoneRef.current)?.focus({ preventScroll: true });
+    sheetRef.current?.focus({ preventScroll: true });
   }, [focusKey]);
 
   if (!view.open) return null;
@@ -55,7 +56,9 @@ export function AuthSheet() {
         role="dialog"
         aria-modal="true"
         aria-labelledby={view.codeStep ? codeTitleId : phoneTitleId}
-        className="absolute right-0 bottom-0 left-0 flex flex-col gap-[16px] rounded-[16px_16px_0_0] bg-sg-surface p-[22px_16px_22px] animate-[sg-up_380ms_cubic-bezier(0.22,0.8,0.2,1)]"
+        ref={sheetRef}
+        tabIndex={-1}
+        className="absolute right-0 bottom-0 left-0 flex flex-col gap-[16px] rounded-[16px_16px_0_0] bg-sg-surface p-[22px_16px_22px] outline-none animate-[sg-up_380ms_cubic-bezier(0.22,0.8,0.2,1)]"
       >
         {view.phoneStep && (
           <form
@@ -77,8 +80,8 @@ export function AuthSheet() {
             {/* Pole ma outline: none (prototyp), więc fokus klawiatury pokazuje cała ramka (poprawka a11y). */}
             <label className="flex h-[60px] items-center gap-[12px] rounded-[8px] bg-sg-canvas px-[16px] shadow-[inset_0_0_0_1px_#3A3A3F] has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-sg-text">
               <span className="text-[20px] font-[600] text-sg-text-2">+48</span>
+              {/* px 2 / py 1 = domyślny padding pola w przeglądarce, którego prototyp nie zerował (preflight Tailwinda zeruje). */}
               <input
-                ref={phoneRef}
                 type="tel"
                 inputMode="numeric"
                 autoComplete="off"
@@ -88,7 +91,7 @@ export function AuthSheet() {
                 value={groupPhone(auth.phone)}
                 onChange={(e) => actions.setPhone(e.target.value)}
                 readOnly={view.sending}
-                className="h-[56px] min-w-0 grow border-0 bg-transparent font-[inherit] text-[20px] font-[600] tracking-[0.04em] text-sg-text outline-none"
+                className="h-[56px] min-w-0 grow border-0 bg-transparent px-[2px] py-[1px] font-[inherit] text-[20px] font-[600] tracking-[0.04em] text-sg-text outline-none"
               />
             </label>
             <span className="text-[13px] text-sg-text-2">Tryb demo: wpisz dowolne 9 cyfr, SMS nie zostanie wysłany.</span>
@@ -117,7 +120,6 @@ export function AuthSheet() {
             </div>
             {/* Brak przycisku "Zaloguj": czwarta cyfra sama uruchamia weryfikację (setCode). */}
             <input
-              ref={codeRef}
               type="text"
               inputMode="numeric"
               autoComplete="one-time-code"

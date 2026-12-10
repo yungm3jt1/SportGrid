@@ -19,13 +19,15 @@ export function haversineM(a: LatLng, b: LatLng): number {
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** DEMO: piesza prędkość i współczynnik krętości ulic — te same wartości używa fallback serwera tras. */
+/** DEMO: piesza prędkość i współczynnik krętości ulic (estimateWalk — także fallback serwera tras). */
 export const WALK_SPEED_KMH = 4.8;
 export const STREET_DETOUR = 1.3;
 
 /**
  * Szacunek dojścia bez routera: linia prosta × 1.3 (ulice nie biegną po prostej) przy 4,8 km/h.
- * Używany na listach (nie pytamy OSRM o każdy obiekt) i jako fallback, gdy router nie odpowie.
+ * Na listach to tylko zastępnik do czasu, aż przyjdzie prawdziwa trasa: useResidentData pyta
+ * /api/demo/walk-route (OSRM) o KAŻDY aktywny obiekt przy wczytaniu (N żądań; serwer je cache'uje).
+ * Ten sam wzór daje też fallback (linia prosta), gdy router nie odpowie.
  */
 export function estimateWalk(from: LatLng, to: LatLng): { distanceM: number; durationS: number } {
   const distanceM = haversineM(from, to) * STREET_DETOUR;

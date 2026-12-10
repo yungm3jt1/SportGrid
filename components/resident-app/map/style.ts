@@ -156,14 +156,14 @@ export function sgMapStyle(): StyleSpecification {
           // letter-spacing 0.6px przy 10px = 0.06em (MapLibre liczy odstęp w em).
           "text-letter-spacing": 0.06,
         },
-        paint: { "text-color": MAP_COLORS.label, "text-halo-color": MAP_COLORS.ground, "text-halo-width": 1 },
+        paint: { "text-color": MAP_COLORS.label, "text-halo-width": 0 },
       },
       {
         id: "label-road",
         type: "symbol",
         source: "openmaptiles",
         "source-layer": "transportation_name",
-        minzoom: 14,
+        minzoom: 13.5,
         filter: ["in", ["get", "class"], ["literal", ["tertiary", "minor"]]],
         layout: {
           "symbol-placement": "line",
@@ -172,7 +172,7 @@ export function sgMapStyle(): StyleSpecification {
           "text-size": 10,
           "text-letter-spacing": 0.06,
         },
-        paint: { "text-color": MAP_COLORS.label, "text-halo-color": MAP_COLORS.ground, "text-halo-width": 1 },
+        paint: { "text-color": MAP_COLORS.label, "text-halo-width": 0 },
       },
       {
         id: "label-park",
@@ -181,7 +181,7 @@ export function sgMapStyle(): StyleSpecification {
         "source-layer": "park",
         minzoom: 14,
         layout: { "text-field": NAME, "text-font": FONT, "text-size": 10, "text-letter-spacing": 0.06 },
-        paint: { "text-color": MAP_COLORS.parkLabel, "text-halo-color": MAP_COLORS.ground, "text-halo-width": 1 },
+        paint: { "text-color": MAP_COLORS.parkLabel, "text-halo-width": 0 },
       },
       // Nazw rzek celowo nie pokazujemy — w prototypie etykieta rzeki jest pusta.
     ],
@@ -225,6 +225,8 @@ export interface CreateMapOptions {
   interactive: boolean;
   center?: [number, number];
   zoom?: number;
+  /** Róg atrybucji (domyślnie prawy górny). Pasek trasy: lewy dolny — prototyp nie ma tam „i” nad nazwą obiektu. */
+  attribution?: "top-right" | "bottom-left";
 }
 
 /**
@@ -257,9 +259,9 @@ export function createSgMap(ml: Maplibre, container: HTMLElement, opts: CreateMa
     map.touchZoomRotate.disableRotation();
     map.keyboard.disableRotation();
   }
-  // Atrybucja OSM/OpenFreeMap jest wymagana licencją — kompaktowa, w prawym górnym rogu.
+  // Atrybucja OSM/OpenFreeMap jest wymagana licencją — kompaktowa (domyślnie w prawym górnym rogu).
   const attrib = new ml.AttributionControl({ compact: true });
-  map.addControl(attrib, "top-right");
+  map.addControl(attrib, opts.attribution ?? "top-right");
   map.once("load", () => {
     // Tryb compact startuje rozwinięty i zwija się dopiero po przeciągnięciu mapy;
     // zwijamy od razu, żeby tekst nie zasłaniał prototypowego kadru (ikona "i" zostaje).
@@ -273,5 +275,8 @@ export function createSgMap(ml: Maplibre, container: HTMLElement, opts: CreateMa
 }
 
 /** Klasy Tailwind przyciemniające kontrolkę atrybucji (domyślnie jest biała). */
+// Przycisk "i" to czarna ikona SVG na tle przycisku: tło #EAEAE8 + invert(1) daje
+// białe "i" na #151517 (kolor paska), a opacity 0.6 wycisza je jak etykiety mapy —
+// biały krążek nad paskiem wyszukiwania wybijał się, a prototyp nie ma tam niczego.
 export const ATTRIB_CLASSES =
-  "[&_.maplibregl-ctrl-attrib]:!bg-[#151517] [&_.maplibregl-ctrl-attrib]:!text-[#A1A1AA] [&_.maplibregl-ctrl-attrib_a]:!text-[#A1A1AA] [&_.maplibregl-ctrl-attrib-button]:!bg-[#F5F5F5]";
+  "[&_.maplibregl-ctrl-attrib]:!bg-[#151517] [&_.maplibregl-ctrl-attrib]:!text-[#A1A1AA] [&_.maplibregl-ctrl-attrib_a]:!text-[#A1A1AA] [&_.maplibregl-ctrl-attrib-button]:!bg-[#EAEAE8] [&_.maplibregl-ctrl-attrib-button]:invert [&_.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show)]:opacity-60";

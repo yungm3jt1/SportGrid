@@ -308,6 +308,8 @@ export function ResidentProvider({ children }: { children: ReactNode }) {
     };
 
     const openFacility = (id: string, from: "home" | "results") => {
+      // Otwarty (np. niewidoczny po „wstecz” w trakcie logowania) hold nie może przepaść przy resecie pay.
+      flows.abandonOrder();
       const s = get();
       const fv = data().facilityById.get(id);
       // Tor DEMO: z listy basenów przy "Pływanie → Na wyłączność".
@@ -587,10 +589,16 @@ export function ResidentProvider({ children }: { children: ReactNode }) {
   // --- sprzątanie timerów przy odmontowaniu ---
   useEffect(
     () => () => {
-      if (laterRef.current.id) clearTimeout(laterRef.current.id);
+      // Polling furtki sam by się nie zatrzymał (alive() czyta zamrożony stateRef ze screen "gate") —
+      // stopGate unieważnia jego token, a rozwiązanie oczekującego wait() kończy np. submitPay.
+      flows.stopGate();
+      const t = laterRef.current;
+      if (t.id) clearTimeout(t.id);
+      laterRef.current = { id: null, resolve: null };
+      t.resolve?.(false);
       if (toastTimer.current) clearTimeout(toastTimer.current);
     },
-    [],
+    [flows],
   );
 
   const value = useMemo<ResidentContextValue>(() => ({ state, dispatch, actions, data }), [state, dispatch, actions, data]);

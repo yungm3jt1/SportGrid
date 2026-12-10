@@ -42,6 +42,8 @@ const DEFAULT_USER: LngLatTuple = [DEMO_USER_LOCATION.lng, DEMO_USER_LOCATION.la
  */
 const BAND_PADDING = { top: 37, bottom: 37, left: 55, right: 55 };
 const BAND_MAX_ZOOM = 15.5;
+/** Prototyp rysował pasek tym samym SVG co mapę, w skali bz (maks. 0.74): obwódka 7.4 px, linia 3.3 px. */
+const BAND_STROKE_SCALE = 0.74;
 
 export function RouteBand({ facilityId, walkLabel, user = DEFAULT_USER, replayKey = 0 }: RouteBandProps) {
   const catalog = useCatalog();
@@ -69,14 +71,14 @@ export function RouteBand({ facilityId, walkLabel, user = DEFAULT_USER, replayKe
     loadMaplibre()
       .then((ml) => {
         if (cancelled) return;
-        map = createSgMap(ml, el, { interactive: false });
+        map = createSgMap(ml, el, { interactive: false, attribution: "bottom-left" });
         if (!map) return; // brak WebGL — zostaje ciemne tło paska
         const m = map;
         // Kadr od razu (bez animacji) na odcinek użytkownik–obiekt.
         m.fitBounds(boundsOf([from, dest]), { padding: BAND_PADDING, maxZoom: BAND_MAX_ZOOM, duration: 0 });
         m.once("load", () => {
           if (cancelled) return;
-          addRouteLayers(m, bandIds, { transitions: false, visible: true });
+          addRouteLayers(m, bandIds, { transitions: false, visible: true, scale: BAND_STROKE_SCALE });
           setStyleReady(true);
         });
         setInst({ ml, map: m });
@@ -123,13 +125,10 @@ export function RouteBand({ facilityId, walkLabel, user = DEFAULT_USER, replayKe
   const label = walkLabel ?? (route ? `${formatWalkDuration(route.durationS)} pieszo · ${formatWalkDistance(route.distanceM)}` : null);
 
   return (
-    <div className="relative h-[224px] overflow-hidden bg-[#0C0C0E]">
-      <div
-        ref={containerRef}
-        role="img"
-        aria-label="Trasa piesza do obiektu"
-        className={`absolute inset-0 ${ATTRIB_CLASSES}`}
-      >
+    <div className="relative isolate h-[224px] overflow-hidden bg-[#0C0C0E]">
+      {/* Pozycjonuje zewnętrzny div — maplibre-gl.css nadpisuje `absolute` kontenera mapy na `relative`. */}
+      <div role="img" aria-label="Trasa piesza do obiektu" className={`absolute inset-0 ${ATTRIB_CLASSES}`}>
+        <div ref={containerRef} className="h-full w-full" />
         {inst && destLng !== undefined && destLat !== undefined ? (
           <>
             {/* Kropka użytkownika — ta sama co na mapie głównej, bez pingu. */}

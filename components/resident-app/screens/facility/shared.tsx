@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { cn } from "@/components/ui/cn";
+import { prefersReducedMotion } from "../../map/camera";
 import type { Tone } from "../../state/selectors";
 
 // Drobiazgi wspólne dla sekcji arkusza obiektu.
@@ -32,5 +33,5 @@ export function SectionTitle({ children, className }: { children: ReactNode; cla
  * zamienia „wstecz” przeglądarki na `back()` — użytkownik wyszedłby z obiektu zamiast wrócić w górę listy.
  */
 export function scrollToTerm(): void {
-  document.getElementById(TERM_ID)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  document.getElementById(TERM_ID)?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
 }

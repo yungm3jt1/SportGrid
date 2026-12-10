@@ -61,7 +61,7 @@ export function cubicBezier(x1: number, y1: number, x2: number, y2: number): (t:
 
 /** Krzywa kamery i arkusza z prototypu (--ease-sg). */
 export const easeSg = cubicBezier(0.22, 0.8, 0.2, 1);
-/** Krzywa rysowania trasy (--ease-sg-draw). */
+/** Krzywa rysowania trasy z prototypu (sg-draw: cubic-bezier(0.3, 0.7, 0.2, 1)) — jedyne źródło tej krzywej. */
 export const easeSgDraw = cubicBezier(0.3, 0.7, 0.2, 1);
 
 /** Czas ruchu kamery z prototypu (transition: transform 700ms). */
@@ -69,8 +69,13 @@ export const CAMERA_MS = 700;
 
 /** Dół paska wyszukiwania na home: top 56 + wysokość 52. */
 const TOP_BAR_BOTTOM = 108;
-/** Oddech między krawędzią zasłony (pasek/arkusz) a pinezką. */
-const GAP = 16;
+/**
+ * Oddech między krawędzią zasłony a pinezką. Musi wyjść poza cień zasłony, bo mapa leży POD nią:
+ * cień paska (0 6px 24px) sięga ~30 px w dół, cień arkusza (0 -8px 32px) ~40 px w górę —
+ * pinezka bliżej wyglądała na wyszarzoną. W prototypie pinezki też stoją z dala od krawędzi.
+ */
+const GAP_TOP = 40;
+const GAP_BOTTOM = 52;
 /** Boki: etykiety pinezek z kropką mają ~100 px szerokości w jedną stronę. */
 const SIDE = 40;
 
@@ -149,7 +154,7 @@ export function cameraFor(input: CameraInput): CameraTarget | null {
     return {
       key: `results:${input.pointsKey}:${sheet}`,
       bounds: boundsOf([user, ...input.points]),
-      padding: { top: TOP_BAR_BOTTOM + GAP, bottom: sheet + GAP, left: SIDE, right: SIDE },
+      padding: { top: TOP_BAR_BOTTOM + GAP_TOP, bottom: sheet + GAP_BOTTOM, left: SIDE, right: SIDE },
       maxZoom: 15.5,
     };
   }
@@ -158,7 +163,7 @@ export function cameraFor(input: CameraInput): CameraTarget | null {
     return {
       key: `home:${input.pointsKey}`,
       bounds: boundsOf([user, ...input.points]),
-      padding: { top: TOP_BAR_BOTTOM + GAP, bottom: SHEET_HEIGHTS.home + GAP, left: SIDE, right: SIDE },
+      padding: { top: TOP_BAR_BOTTOM + GAP_TOP, bottom: SHEET_HEIGHTS.home + GAP_BOTTOM, left: SIDE, right: SIDE },
       maxZoom: 15.5,
     };
   }

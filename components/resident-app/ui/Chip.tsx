@@ -21,7 +21,8 @@ export interface ChipProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>,
 }
 
 const SIZE: Record<ChipSize, string> = {
-  40: "h-[40px] px-[14px] whitespace-nowrap shrink-0",
+  // 40 px wizualnie (prototyp), pole dotyku 44 px dzięki pseudo-elementowi 2 px nad i pod chipem.
+  40: "relative h-[40px] px-[14px] whitespace-nowrap shrink-0 before:absolute before:inset-x-0 before:-inset-y-[2px] before:content-['']",
   44: "h-[44px]",
   52: "h-[52px]",
   58: "h-[58px] flex flex-col items-center justify-center gap-[3px]",

@@ -34,7 +34,10 @@ export function TopBar() {
 
   if (state.screen === "search") {
     return (
-      <div className={`${BAR} flex items-center px-[4px] shadow-[0_0_0_1px_#3A3A3F]`}>
+      // Pole ma outline: none (prototyp), więc fokus klawiatury pokazuje obrys całego paska (jak w AuthSheet).
+      <div
+        className={`${BAR} flex items-center px-[4px] shadow-[0_0_0_1px_#3A3A3F] has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-sg-text`}
+      >
         <button type="button" aria-label="Zamknij wyszukiwanie" onClick={() => actions.back()} className={ICON_BTN}>
           <Icon name="back" />
         </button>

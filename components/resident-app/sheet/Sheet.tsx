@@ -20,7 +20,6 @@ import { Facility } from "../screens/facility/Facility";
 // Jedno źródło wysokości: selektor w state/selectors.ts (z niego liczy też kamera mapy padding dolny),
 // tu tylko re-eksport, żeby ekrany mogły importować z "sheet/Sheet" jak dotąd.
 export { SHEET_HEIGHTS, sheetLayout } from "../state/selectors";
-export type SheetLayout = ReturnType<typeof sheetLayout>;
 
 /** Treść arkusza dla bieżącego ekranu. Bilet i furtka to osobne nakładki (ResidentApp), nie treść arkusza. */
 function SheetContent({ state }: { state: ResidentState }) {
@@ -68,7 +67,10 @@ export function Sheet() {
           aria-label={state.resultsExpanded ? "Zwiń listę" : "Rozwiń listę"}
           aria-expanded={state.resultsExpanded}
           onClick={() => actions.toggleResults()}
-          className="flex h-[18px] w-full items-center justify-center border-0 bg-transparent p-0"
+          // Wizualnie 18 px jak w prototypie; pole dotyku powiększone pseudo-elementem do 24 px (WCAG 2.5.8).
+          // Więcej się nie da: nad uchwytem arkusz ucina (overflow hidden), a pod nim od razu zaczyna się
+          // pierwszy wiersz wyników — 6 px zachodzi tylko na jego górny padding (12 px).
+          className="relative z-[1] flex h-[18px] w-full items-center justify-center border-0 bg-transparent p-0 after:absolute after:inset-x-0 after:top-0 after:h-[24px] after:content-['']"
         >
           <span aria-hidden="true" className="h-[4px] w-[36px] rounded-[2px] bg-sg-line-strong" />
         </button>

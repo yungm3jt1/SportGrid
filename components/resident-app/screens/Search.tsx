@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { SPORT_LABEL, userMessage } from "@/lib/client";
+import { SPORT_LABEL, plural, userMessage } from "@/lib/client";
 import { useResident } from "../state/store";
 import {
   ACTIVITIES,
@@ -98,8 +98,20 @@ export function Search() {
     [typing, state.query, data.facilities],
   );
 
+  // Treść dla czytnika ekranu: lista podpowiedzi zmienia się przy każdym znaku, więc ogłaszamy liczbę wyników.
+  // Region jest zamontowany zawsze (pusty bez zapytania) — czytniki ogłaszają tylko zmiany istniejącego regionu.
+  const announce =
+    typing && data.status === "ready"
+      ? matches.length === 0
+        ? "Nie znaleźliśmy takiego obiektu."
+        : `Znaleziono ${plural(matches.length, "obiekt", "obiekty", "obiektów")}.`
+      : "";
+
   return (
     <div className="absolute inset-[18px_0_0_0] flex flex-col animate-[sg-fade_300ms_ease]">
+      <p role="status" aria-live="polite" className="sr-only">
+        {announce}
+      </p>
       {typing ? (
         <div className="flex grow flex-col overflow-y-auto px-[16px] pt-[4px] animate-[sg-fade_220ms_ease]">
           {matches.map((x) => (

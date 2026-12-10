@@ -18,8 +18,10 @@ export function Home() {
       <div className="flex flex-col gap-[10px] px-[16px] pb-[16px] pt-[2px]">
         <span className="text-[13px] font-[500] text-sg-text-2">Co chcesz robić?</span>
         {/* overflow hidden, nie scroll: jak w prototypie ostatni chip jest ucięty krawędzią —
-            to sygnał „jest więcej”, a pełna lista czeka w wyszukiwarce. */}
-        <div className="flex gap-[8px] overflow-hidden">
+            to sygnał „jest więcej”, a pełna lista czeka w wyszukiwarce.
+            py/pl 4 px skompensowane ujemnym marginesem: miejsce na obrys fokusu (2 + 2 px), żeby go nie ucinać;
+            prawa krawędź zostaje bez zmian, więc ostatni chip jest ucięty dokładnie jak w prototypie. */}
+        <div className="-my-[4px] -ml-[4px] flex gap-[8px] overflow-hidden py-[4px] pl-[4px]">
           {QUICK_ACTIVITIES.map((a) => (
             // Chip bez `on` → zwykły przycisk (bez aria-pressed): to akcja, nie przełącznik.
             <Chip key={a.id} size={40} onClick={() => actions.quickSearch(a.id)}>

@@ -65,7 +65,7 @@ function GateBody({ view }: { view: GateView }) {
 
   return (
     <>
-      <h1 className="mb-[6px] mt-[4px] text-[34px] font-[800] leading-[1.05] tracking-[-0.035em]">{view.name}</h1>
+      <h1 data-sg-focus tabIndex={-1} className="outline-none mb-[6px] mt-[4px] text-[34px] font-[800] leading-[1.05] tracking-[-0.035em]">{view.name}</h1>
       {/* Prawdziwy dzień ("Dziś"/"Jutro"/"Sob. 12.12") — prototyp miał tu na sztywno "Dziś". */}
       <span className="text-[14px] text-sg-text-2">{view.sub}</span>
 

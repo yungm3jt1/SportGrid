@@ -60,8 +60,14 @@ const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: 
  * Dodaje źródło (lineMetrics: true — bez tego line-progress nie działa) i dwie warstwy:
  * obwódka #09090B 10 px oraz linia #F5F5F5 4.5 px. `transitions` = przejścia opacity
  * z prototypu (mapa główna); pasek w arkuszu ich nie ma (obwódka widoczna od razu).
+ * `scale` mnoży grubości — w prototypie pasek trasy był tym samym SVG pomniejszonym o bz ≤ 0.74.
  */
-export function addRouteLayers(map: MlMap, ids: RouteLayerIds, opts: { transitions: boolean; visible: boolean }) {
+export function addRouteLayers(
+  map: MlMap,
+  ids: RouteLayerIds,
+  opts: { transitions: boolean; visible: boolean; scale?: number },
+) {
+  const k = opts.scale ?? 1;
   if (map.getSource(ids.source)) return;
   map.addSource(ids.source, { type: "geojson", data: EMPTY, lineMetrics: true });
   const op = opts.visible ? 1 : 0;
@@ -72,7 +78,7 @@ export function addRouteLayers(map: MlMap, ids: RouteLayerIds, opts: { transitio
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
       "line-color": CASING,
-      "line-width": 10,
+      "line-width": 10 * k,
       "line-opacity": op,
       // Prototyp: transition: opacity 300ms ease 300ms
       "line-opacity-transition": opts.transitions ? { duration: 300, delay: 300 } : { duration: 0, delay: 0 },
@@ -84,7 +90,7 @@ export function addRouteLayers(map: MlMap, ids: RouteLayerIds, opts: { transitio
     source: ids.source,
     layout: { "line-cap": "round", "line-join": "round" },
     paint: {
-      "line-width": 4.5,
+      "line-width": 4.5 * k,
       "line-gradient": drawGradient(0),
       "line-opacity": op,
       // Prototyp: opacity 200ms ease (znikanie po wyjściu z ekranu obiektu)

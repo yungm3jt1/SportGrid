@@ -81,11 +81,6 @@ export function dateShort(ymd: string): string {
   return `${weekdayShort(ymd)} ${ymdDot(ymd)}`;
 }
 
-/** Etykiety chipów dni: "Dziś", "Jutro", "Sob.", "Niedz.". */
-export function dayChipLabels(data: ResidentData): string[] {
-  return data.days.map((d) => d.chip);
-}
-
 /** Etykieta wybranego dnia w wierszach ("Dziś", "Jutro", "Sob. 12.12"). */
 export function selectedDayWord(state: ResidentState, data: ResidentData): string {
   return data.days[state.filters.dayIndex]?.word ?? "Dziś";
@@ -1014,7 +1009,7 @@ export interface TicketView {
   codeError: unknown;
   /** "Ważny od 17:45 do 19:15" */
   valid: string;
-  /** "Aktywny" / "Wykorzystany" / "Anulowany" / "Wygasły" */
+  /** "Aktywny" / "Nadchodzący" / "Wykorzystany" / "Anulowany" / "Wygasły" */
   status: string;
   active: boolean;
 }
@@ -1036,8 +1031,19 @@ export function ticketView(state: ResidentState, data: ResidentData, nowMs = dat
   const ticket = data.tickets.get(first.id);
   const v = validityOf(g, data);
   const past = v.until < nowMs;
+  // Bilet przed oknem wejścia nie jest jeszcze „Aktywny” — ta sama zasada co pigułka furtki „Nadchodząca”
+  // (gatePhase: nowMs < v.from → early). Prototyp znał tylko stan aktywny.
+  const early = nowMs < v.from;
   const status =
-    g.status === "CANCELLED" ? "Anulowany" : g.status === "EXPIRED" ? "Wygasły" : past || g.status === "COMPLETED" ? "Wykorzystany" : "Aktywny";
+    g.status === "CANCELLED"
+      ? "Anulowany"
+      : g.status === "EXPIRED"
+        ? "Wygasły"
+        : past || g.status === "COMPLETED"
+          ? "Wykorzystany"
+          : early
+            ? "Nadchodzący"
+            : "Aktywny";
   return {
     bookingId: first.id,
     facilityId: g.facilityId,

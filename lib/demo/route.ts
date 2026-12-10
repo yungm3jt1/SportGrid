@@ -18,7 +18,10 @@ const cache = new Map<string, Promise<WalkRoute>>();
 const keyOf = (a: LatLng, b: LatLng) =>
   `${a.lng.toFixed(5)},${a.lat.toFixed(5)};${b.lng.toFixed(5)},${b.lat.toFixed(5)}`;
 
-/** Pobiera trasę pieszą z `from` do `to`. Nieudane żądanie nie zostaje w cache (kolejna próba pyta ponownie). */
+/**
+ * Pobiera trasę pieszą z `from` do `to`. Nieudane żądanie ani linia prosta (`source: "fallback"`) nie zostają
+ * w cache — kolejne zamontowanie pyta ponownie, więc chwilowa awaria routera nie przykleja się do końca karty.
+ */
 export function fetchWalkRoute(from: LatLng, to: LatLng, signal?: AbortSignal): Promise<WalkRoute> {
   const k = keyOf(from, to);
   let p = cache.get(k);
@@ -32,7 +35,9 @@ export function fetchWalkRoute(from: LatLng, to: LatLng, signal?: AbortSignal): 
     p = fetch(`/api/demo/walk-route?${qs}`, { cache: "no-store" })
       .then(async (r) => {
         if (!r.ok) throw new Error(`walk-route ${r.status}`);
-        return (await r.json()) as WalkRoute;
+        const body = (await r.json()) as WalkRoute;
+        if (body.source === "fallback") cache.delete(k);
+        return body;
       })
       .catch((e: unknown) => {
         cache.delete(k);

@@ -37,7 +37,7 @@
   --color-sg-line: #262629;
   --color-sg-line-strong: #3a3a3f;
   --color-sg-radio: #52525b; /* tylko obwódka radia płatności — NIE dla tekstu (kontrast) */
-  --color-sg-placeholder: #71717a;
+  --color-sg-placeholder: #8a8a93; /* prototyp #71717a — podniesione do 4,5:1 (a11y) */
   --color-sg-text: #f5f5f5;
   --color-sg-text-2: #a1a1aa;
   --color-sg-para: #d4d4d8;
@@ -50,14 +50,12 @@
   --font-sg-mono: ui-monospace, "SF Mono", Menlo, monospace;
 
   --ease-sg: cubic-bezier(0.22, 0.8, 0.2, 1);
-  --ease-sg-draw: cubic-bezier(0.3, 0.7, 0.2, 1);
 
   /* Domyślne czasy z prototypu; inne czasy/opóźnienia piszemy w miejscu użycia:
      animate-[sg-fade_320ms_ease_both] albo style={{ animation }} gdy opóźnienie jest dynamiczne. */
   --animate-sg-fade: sg-fade 260ms ease;
   --animate-sg-up: sg-up 420ms cubic-bezier(0.22, 0.8, 0.2, 1);
   --animate-sg-in: sg-in 260ms ease both;
-  --animate-sg-draw: sg-draw 1000ms cubic-bezier(0.3, 0.7, 0.2, 1) 240ms both;
   --animate-sg-check: sg-check 380ms ease-out 380ms both;
   --animate-sg-pop: sg-pop 420ms cubic-bezier(0.22, 0.8, 0.2, 1) 80ms both;
   --animate-sg-skel: sg-skel 1100ms ease-in-out infinite;
@@ -74,7 +72,6 @@
 @keyframes sg-fade{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @keyframes sg-up{from{transform:translateY(100%)}to{transform:none}}
 @keyframes sg-in{from{opacity:0}to{opacity:1}}
-@keyframes sg-draw{from{stroke-dashoffset:900}to{stroke-dashoffset:0}}
 @keyframes sg-check{from{stroke-dashoffset:40}to{stroke-dashoffset:0}}
 @keyframes sg-pop{0%{opacity:0;transform:scale(0.7)}70%{transform:scale(1.06)}100%{opacity:1;transform:scale(1)}}
 @keyframes sg-skel{0%,100%{opacity:0.45}50%{opacity:1}}
@@ -116,7 +113,7 @@
     transform: scale(0.97);
   }
   .sg-app input::placeholder {
-    color: #71717a;
+    color: var(--color-sg-placeholder);
   }
   /* Widoczny focus klawiatury; border-radius cofamy do wartości sprzed civic (który dokłada 4px). */
   .sg-app :is(a, button, input):focus-visible {

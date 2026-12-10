@@ -52,7 +52,9 @@ export function KVRow({
   return (
     <div
       className={cn(
-        "flex items-center justify-between text-[15px]",
+        // box-content: w prototypie to <a>/<div> (content-box), więc 48 px + 1 px linii = 49 px.
+        // Preflight Tailwinda (border-box) zjadał ten piksel i wiersze "wjeżdżały" po 1 px.
+        "box-content flex items-center justify-between text-[15px]",
         height === 48 ? "h-[48px]" : height === 46 ? "h-[46px]" : "h-[42px]",
         BORDER[border],
         href && "relative",
@@ -128,7 +130,8 @@ export function ListRow({
       {body}
     </button>
   ) : (
-    <div className={base}>{body}</div>
+    // Jak wyżej: <div> w prototypie liczy linię poza wysokością (content-box); <button> ma border-box z UA.
+    <div className={cn(base, "box-content")}>{body}</div>
   );
 }
 

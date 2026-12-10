@@ -47,6 +47,9 @@ export const GATE_RESET: GateState = { step: "idle", commandId: null, reason: nu
 /** Komunikat serwera dla 410 HOLD_EXPIRED — używamy go też, gdy licznik dojdzie do zera po stronie klienta. */
 export const HOLD_EXPIRED_TEXT = "Blokada terminu wygasła — wybierz termin ponownie";
 
+/** Płatność kilku slotów przerwana w połowie: opłacone rezerwacje zostają (nie anulujemy ich po cichu). */
+const PARTIAL_PAID_TEXT = "Część terminów jest już opłacona — znajdziesz je w „Moje bilety”.";
+
 // =====================================================================================
 // Mapowanie błędów API → zachowanie UI (jedna funkcja, ARCH "Mapowanie błędów")
 // =====================================================================================
@@ -145,6 +148,10 @@ export function createFlows(ctx: FlowCtx) {
   let holdTask: Promise<Booking[]> | null = null;
   /** Zwiększany przy każdym nowym otwieraniu furtki / zamknięciu ekranu — stary polling sam się kończy. */
   let gateToken = 0;
+  /** POST /pay jest w locie — wyjście z ekranu NIE może wtedy anulować holdów (anulowanie po udanej płatności = zwrot). */
+  let payInFlight = false;
+  /** Rezerwacje już opłacone w bieżącym zamówieniu, gdy płatność kilku slotów przerwał błąd w połowie. */
+  let partial: { snap: OrderSnapshot; res: PayResponse[] } | null = null;
 
   const setPay = (patch: Partial<PayState>) => ctx.dispatch({ type: "pay", patch });
   const setAuth = (patch: Partial<AuthState>) => ctx.dispatch({ type: "auth", patch });
@@ -179,15 +186,43 @@ export function createFlows(ctx: FlowCtx) {
     }
   }
 
-  /** Płaci każdą rezerwację osobno — nowy klucz idempotencji na każdą próbę (ponowienie po błędzie to nowa akcja). */
-  async function payAll(ids: string[], result: "SUCCESS" | "FAILURE"): Promise<PayResponse[]> {
-    const out: PayResponse[] = [];
-    for (const id of ids) out.push(await api.pay(id, result, newRequestId()));
-    return out;
+  /**
+   * Płaci każdą rezerwację osobno — nowy klucz idempotencji na każdą próbę (ponowienie po błędzie to nowa akcja).
+   * Płatność kilku slotów nie jest atomowa: przy błędzie w połowie zwracamy też odpowiedzi już przyjęte
+   * (`done`), żeby opłaconej rezerwacji nie zgubić ani — co gorsza — nie anulować jako „nieopłaconej”.
+   */
+  async function payAll(ids: string[], result: "SUCCESS" | "FAILURE"): Promise<{ done: PayResponse[]; error: unknown }> {
+    const done: PayResponse[] = [];
+    payInFlight = true;
+    try {
+      for (const id of ids) done.push(await api.pay(id, result, newRequestId()));
+      return { done, error: null };
+    } catch (e) {
+      return { done, error: e ?? new Error("Płatność nie powiodła się") };
+    } finally {
+      payInFlight = false;
+    }
+  }
+
+  /** Id opłaconych (CONFIRMED) rezerwacji z odpowiedzi /pay. */
+  const confirmedIds = (res: PayResponse[]) =>
+    new Set(res.filter((r) => r.booking.status === "CONFIRMED").map((r) => r.booking.id));
+
+  /** Opłacone rezerwacje od razu do danych + odświeżenie listy — użytkownik widzi je w „Moje bilety”. */
+  function keepConfirmed(res: PayResponse[]) {
+    const ok = res.filter((r) => r.booking.status === "CONFIRMED");
+    if (ok.length === 0) return;
+    const d = ctx.data();
+    d.mergeBookings(ok.map((r) => r.booking));
+    for (const r of ok) if (r.ticket) d.putTicket(r.ticket);
+    d.refreshBookings();
   }
 
   /** Sukces: wrzuć rezerwacje i bilety do danych od razu (bez czekania na GET) i pokaż "potwierdzone". */
-  function complete(snap: OrderSnapshot, res: PayResponse[], methodLabel: string) {
+  function complete(snap: OrderSnapshot, paidNow: PayResponse[], methodLabel: string) {
+    // Sloty opłacone w poprzedniej, przerwanej próbie należą do tego samego zamówienia.
+    const res = partial?.snap === snap ? [...partial.res, ...paidNow] : paidNow;
+    partial = null;
     const d = ctx.data();
     d.mergeBookings(res.map((r) => r.booking));
     for (const r of res) if (r.ticket) d.putTicket(r.ticket);
@@ -219,8 +254,12 @@ export function createFlows(ctx: FlowCtx) {
   function holdExpiredReset(message: string) {
     const s = ctx.get();
     ctx.dispatch({ type: "patch", patch: { pay: { ...PAY_RESET, error: message }, order: { ...s.order, slotStarts: [] } } });
-    ctx.toast(message);
+    const paid = partial?.snap === s.pay.snapshot ? partial : null;
+    partial = null;
+    // Część slotów zdążyła się opłacić — nie przemilczamy tego: rezerwacje są w „Moje bilety”.
+    ctx.toast(paid ? `${message}. ${PARTIAL_PAID_TEXT}` : message);
     ctx.data().refreshAvailability();
+    if (paid) ctx.data().refreshBookings();
   }
 
   /** Błąd przy zakładaniu holdu. `sheet` = arkusz płatności jest otwarty (płatne zamówienie). */
@@ -278,13 +317,30 @@ export function createFlows(ctx: FlowCtx) {
       // Backend i tak wymaga POST /pay (SUCCESS) także dla 0 zł.
       setPay({ ...PAY_RESET, step: "free", snapshot: snap });
       const t0 = Date.now();
+      // Poza try: przy błędzie płatności musimy wiedzieć, które holdy zwolnić
+      // (inaczej wiszą 15 min, blokują slot i zjadają limit 3 aktywnych blokad).
+      let pending: Booking[] = [];
       try {
-        const booked = await placeHolds(snap);
-        if (ctx.get().pay.snapshot !== snap) return release(booked.map((b) => b.id));
-        const res = await payAll(
-          booked.map((b) => b.id),
+        pending = await placeHolds(snap);
+        if (ctx.get().pay.snapshot !== snap) {
+          const ids = pending.map((b) => b.id);
+          pending = [];
+          return release(ids);
+        }
+        const { done, error } = await payAll(
+          pending.map((b) => b.id),
           "SUCCESS",
         );
+        // Zwalniamy tylko nieopłacone; potwierdzone (0 zł) zostają i trafiają na listę rezerwacji.
+        const paid = confirmedIds(done);
+        const unpaid = pending.filter((b) => !paid.has(b.id)).map((b) => b.id);
+        pending = [];
+        if (error || unpaid.length) {
+          release(unpaid);
+          keepConfirmed(done);
+          throw error ?? new Error("Rezerwacja nie powiodła się");
+        }
+        const res = done;
         const rest = FREE_BOOKING_MS - (Date.now() - t0);
         if (rest > 0) await sleep(rest);
         if (ctx.get().pay.snapshot !== snap) {
@@ -294,6 +350,7 @@ export function createFlows(ctx: FlowCtx) {
         }
         complete(snap, res, "");
       } catch (e) {
+        if (pending.length) release(pending.map((b) => b.id));
         if (ctx.get().pay.snapshot === snap) failOrder(e, false);
       }
       return;
@@ -354,15 +411,35 @@ export function createFlows(ctx: FlowCtx) {
     if (ctx.get().pay.bookingIds.length === 0 && holdTask) await holdTask.catch(() => undefined);
     const ids = ctx.get().pay.bookingIds;
     if (ctx.get().pay.snapshot !== snap || ids.length === 0) return;
-    try {
-      const res = await payAll(ids, result);
-      if (ctx.get().pay.snapshot !== snap) return;
-      // FAILURE to HTTP 200 z rezerwacją nadal w HOLD — błąd rozpoznajemy po statusie, nie po wyjątku.
-      if (res.some((r) => r.booking.status !== "CONFIRMED")) return setPay({ step: "failed", error: null });
-      complete(snap, res, METHOD_NAMES[ctx.get().pay.method]);
-    } catch (e) {
-      if (ctx.get().pay.snapshot === snap) failPay(e);
+    const { done, error } = await payAll(ids, result);
+    const paid = confirmedIds(done);
+    const unpaid = ids.filter((id) => !paid.has(id));
+    if (ctx.get().pay.snapshot !== snap) {
+      // Użytkownik wyszedł, gdy POST /pay był w locie (abandonOrder wtedy NIE anuluje) — rozliczamy tutaj:
+      // opłacone zostają i trafiają do „Moje bilety”, nieopłacone holdy zwalniamy.
+      release(unpaid);
+      keepConfirmed(done);
+      if (paid.size) ctx.toast("Płatność przyjęta — bilet znajdziesz w „Moje bilety”");
+      if (partial?.snap === snap) partial = null;
+      return;
     }
+    if (!error && unpaid.length === 0) return complete(snap, done, METHOD_NAMES[ctx.get().pay.method]);
+    if (paid.size) {
+      // Opłacona część zamówienia: zapamiętujemy ją, a dalej (ponowienie / zamknięcie / wygaśnięcie)
+      // działamy już tylko na nieopłaconych slotach — closePay nie anuluje opłaconej rezerwacji.
+      const kept = done.filter((r) => paid.has(r.booking.id));
+      partial = { snap, res: [...(partial?.snap === snap ? partial.res : []), ...kept] };
+      keepConfirmed(kept);
+      setPay({ bookingIds: unpaid });
+    }
+    const note = partial?.snap === snap ? PARTIAL_PAID_TEXT : null;
+    if (error) {
+      const m = mapError(error);
+      if (m.kind === "holdExpired" || m.kind === "capacity") return failPay(error);
+      return setPay({ step: "failed", error: note ? `${m.message} ${note}` : m.message });
+    }
+    // FAILURE to HTTP 200 z rezerwacją nadal w HOLD — błąd rozpoznajemy po statusie, nie po wyjątku.
+    setPay({ step: "failed", error: note });
   }
 
   /** Zamknięcie arkusza (tło / "Zmień termin"): oddaj miejsca. W trakcie płacenia nie da się zamknąć. */
@@ -370,6 +447,11 @@ export function createFlows(ctx: FlowCtx) {
     const s = ctx.get();
     if (s.pay.step === "processing" || s.pay.step === "bank") return;
     release(s.pay.bookingIds);
+    if (partial?.snap === s.pay.snapshot) {
+      // Opłacona część zamówienia zostaje — mówimy o tym zamiast znikać bez słowa.
+      partial = null;
+      ctx.toast(PARTIAL_PAID_TEXT);
+    }
     ctx.dispatch({
       type: "patch",
       patch: { pay: PAY_RESET, order: changeTerm ? { ...s.order, slotStarts: [] } : s.order },
@@ -380,7 +462,14 @@ export function createFlows(ctx: FlowCtx) {
   /** Wyjście z obiektu/aplikacji z otwartym arkuszem: oddaj miejsca (wołane przez back/goHome). */
   function abandonOrder() {
     const p = ctx.get().pay;
+    // POST /pay w locie: anulowanie mogłoby dojść po udanej płatności (CONFIRMED → CANCELLED + zwrot, bez słowa).
+    // Rozliczy to finishPay po odpowiedzi (zwolni nieopłacone, pokaże opłacone).
+    if (payInFlight) return;
     if (p.bookingIds.length && p.step !== "free") release(p.bookingIds);
+    if (partial?.snap === p.snapshot) {
+      partial = null;
+      ctx.toast(PARTIAL_PAID_TEXT);
+    }
   }
 
   /** Licznik holdu doszedł do zera (timer w store). Trwającej płatności nie przerywamy — zdecyduje serwer (410). */
@@ -423,14 +512,17 @@ export function createFlows(ctx: FlowCtx) {
       // DEMO: dowolny kod loguje na konto mieszkańca z seeda (POST /auth/demo-login).
       user = await ctx.session().login(DEMO_RESIDENT_ID);
     } catch (e) {
-      setAuth({ step: "code", code: "", error: userMessage(e) });
+      if (ctx.get().auth.step === "verifying") setAuth({ step: "code", code: "", error: userMessage(e) });
       return;
     }
     saveDemoPhone(a.phone);
     ctx.dispatch({ type: "patch", patch: { userPhone: a.phone } });
+    // Użytkownik wyszedł w trakcie logowania (wstecz / home): sesja zostaje, ale zamówienia już nie składamy —
+    // holdy na niewidocznym ekranie by wisiały, a bezpłatna rezerwacja potwierdziłaby się bez zgody.
+    if (ctx.get().auth.step !== "verifying") return;
     setAuth({ step: "none", error: null });
     ctx.toast("Zalogowano");
-    if (a.then === "order") void proceedOrder(user);
+    if (a.then === "order" && ctx.get().screen === "facility") void proceedOrder(user);
   }
 
   /** "Zmień numer". */
@@ -496,7 +588,15 @@ export function createFlows(ctx: FlowCtx) {
       // Preferujemy urządzenie w strefie, którą obejmuje bilet (sala SP 104 ma wejście główne i fitness).
       const device = unlockable.find((x) => ticket?.authorizedZoneIds.includes(x.zoneId)) ?? unlockable[0];
       if (!alive()) return;
-      if (!device) return setGate({ step: "offline", reason: null });
+      if (!device) {
+        // Dla mieszkańca GET /devices zwraca tylko urządzenia objęte ważnym uprawnieniem z potwierdzonej rezerwacji.
+        // Pusta lista = brak / odwołane / wygasłe uprawnienie, a nie awaria furtki — odświeżamy rezerwacje i mówimy prawdę.
+        d.refreshBookings();
+        const t = ctx.data().serverNow();
+        if (ticket && t >= Date.parse(ticket.validUntil)) return setGate({ step: "expired", reason: null });
+        if (ticket && t < Date.parse(ticket.validFrom)) return setGate({ step: "early", reason: null });
+        return setGate({ step: "denied", reason: GRANT_REASON_TEXT.GRANT_NOT_FOUND });
+      }
 
       const res = await api.unlock({ bookingId, deviceId: device.id, requestId: newRequestId() });
       if (!alive()) return;
@@ -565,4 +665,3 @@ export function createFlows(ctx: FlowCtx) {
   };
 }
 
-export type Flows = ReturnType<typeof createFlows>;

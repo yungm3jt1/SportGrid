@@ -42,7 +42,7 @@ export function Tickets() {
   return (
     <div className="absolute inset-0 flex flex-col bg-sg-canvas animate-[sg-fade_260ms_ease]">
       <div className="flex grow flex-col gap-[24px] overflow-y-auto px-[16px] pb-[12px] pt-[64px]">
-        <h1 className="m-0 text-[34px] font-[800] leading-[1.05] tracking-[-0.035em]">Moje bilety</h1>
+        <h1 data-sg-focus tabIndex={-1} className="outline-none m-0 text-[34px] font-[800] leading-[1.05] tracking-[-0.035em]">Moje bilety</h1>
 
         {!loggedIn ? (
           // DEMO: prototyp nie ma tego stanu (zakładał zalogowanego); używamy stylu i logowania z Profilu.

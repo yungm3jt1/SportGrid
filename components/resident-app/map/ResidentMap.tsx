@@ -177,11 +177,13 @@ export function ResidentMap({ user = DEFAULT_USER, className }: ResidentMapProps
   };
 
   return (
-    <div
-      ref={containerRef}
-      // Ciemne tło (#0C0C0E = grunt mapy) to także fallback, gdy WebGL nie działa.
-      className={`${className ?? "absolute inset-0"} bg-[#0C0C0E] ${ATTRIB_CLASSES}`}
-    >
+    // Ciemne tło (#0C0C0E = grunt mapy) to także fallback, gdy WebGL nie działa.
+    // Pozycjonuje ZEWNĘTRZNY div: maplibre-gl.css (poza warstwami CSS) nadaje kontenerowi mapy
+    // `position: relative`, co przebija warstwowe `absolute inset-0` Tailwinda 4 i dawało 0 px wysokości.
+    // `isolate`: kontrolki MapLibre mają z-index 2 — bez własnego kontekstu nakładania
+    // atrybucja przebijała się przez arkusz i nakładki leżące nad mapą.
+    <div className={`${className ?? "absolute inset-0"} isolate bg-[#0C0C0E] ${ATTRIB_CLASSES}`}>
+      <div ref={containerRef} className="h-full w-full" />
       {inst ? (
         <>
           {/* Kropka przed pinezkami: markery dodane wcześniej leżą niżej (jak kolejność DOM w prototypie). */}

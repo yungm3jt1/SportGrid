@@ -26,7 +26,6 @@ export function PaySheet() {
   // Hooki przed `return null` — React wymaga tej samej kolejności hooków w każdym renderze.
   const rootRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
-  const blikRef = useRef<HTMLInputElement>(null);
   const methodRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const titleId = useId();
   const blikId = useId();
@@ -38,13 +37,13 @@ export function PaySheet() {
   // closePay sam ignoruje Escape w trakcie płacenia (bank/processing) — jak zablokowane tło w prototypie.
   useModalFocus(view.open, rootRef, actions.closePay);
 
-  // Fokus przy zmianie kroku: BLIK → pole kodu; reszta → sam arkusz (czytnik ogłosi dialog).
+  // Fokus przy zmianie kroku idzie na sam arkusz (czytnik ogłosi dialog) — także w kroku BLIK:
+  // pole z fokusem miałoby biały pierścień :focus-visible, którego prototyp w tym stanie nie pokazuje.
   // Kroki z listą metod grupujemy, żeby "Przetwarzamy płatność" nie zabierało fokusu z CTA.
   const focusKey = !view.open ? "closed" : view.stepBlik ? "blik" : view.stepBank ? "bank" : "list";
   useEffect(() => {
     if (focusKey === "closed") return;
-    const target = focusKey === "blik" ? blikRef.current : sheetRef.current;
-    target?.focus({ preventScroll: true });
+    sheetRef.current?.focus({ preventScroll: true });
   }, [focusKey]);
 
   if (!view.open) return null;
@@ -133,7 +132,6 @@ export function PaySheet() {
             </label>
             {/* Pole kontrolowane (prototyp: niekontrolowane — zostawiało w polu wpisane litery). */}
             <input
-              ref={blikRef}
               id={blikId}
               type="text"
               inputMode="numeric"

@@ -16,8 +16,8 @@ import { cn } from "../../ui/cn";
 // (prototyp liczył to z godziny startu; serwer jest jedynym źródłem prawdy o oknie wejścia).
 
 /**
- * Plakietka statusu. Prototyp zna tylko „Aktywny” (biała). Dla biletów po czasie / anulowanych
- * używamy obrysu zamiast wypełnienia, żeby z daleka było widać, że bilet nie jest ważny.
+ * Plakietka statusu. Prototyp zna tylko „Aktywny” (biała). Dla biletów przed oknem wejścia, po czasie
+ * i anulowanych używamy obrysu zamiast wypełnienia, żeby z daleka było widać, że bilet nie jest ważny.
  */
 function StatusBadge({ status, active }: { status: string; active: boolean }) {
   return (
@@ -52,7 +52,14 @@ export function TicketView() {
   const tv = ticketView(state, data, data.nowMs);
 
   return (
-    <div className="absolute inset-0 box-border flex flex-col gap-[14px] bg-sg-canvas px-[20px] pb-[30px] pt-[56px] animate-[sg-up_420ms_cubic-bezier(0.22,0.8,0.2,1)]">
+    // Nakładka nie ma nagłówka h1 — po otwarciu fokus trafia na jej kontener (data-sg-focus, patrz ResidentApp).
+    <div
+      role="region"
+      aria-label="Bilet"
+      data-sg-focus
+      tabIndex={-1}
+      className="absolute inset-0 box-border flex flex-col gap-[14px] bg-sg-canvas px-[20px] pb-[30px] pt-[56px] outline-none animate-[sg-up_420ms_cubic-bezier(0.22,0.8,0.2,1)]"
+    >
       <div className="flex shrink-0 items-center justify-between">
         {/* margin -10 px wyrównuje samą ikonę X do marginesu 20 px, a cel dotyku zostaje 44×44. */}
         <button
@@ -111,8 +118,9 @@ export function TicketView() {
 
             <div className="flex flex-col items-center gap-[12px] px-[22px] pb-[22px] pt-[12px]">
               {tv.code ? (
-                // Nieważny bilet przygaszamy, żeby pracownik przy wejściu nie wziął go za aktywny.
-                <QrCode value={tv.code} className={cn(!tv.active && "opacity-[0.35]")} />
+                // Nieważny bilet (po czasie / anulowany) przygaszamy, żeby pracownik przy wejściu nie wziął go za aktywny.
+                // Bilet „Nadchodzący” jest ważny, tylko jeszcze przed oknem wejścia — kod zostaje pełny.
+                <QrCode value={tv.code} className={cn(!tv.active && tv.status !== "Nadchodzący" && "opacity-[0.35]")} />
               ) : tv.codeError ? (
                 <div className="flex size-[216px] flex-col items-center justify-center gap-[12px] rounded-[16px] bg-[#FFFFFF] px-[16px] text-center">
                   <span role="alert" className="text-[13px] text-sg-canvas">
@@ -121,7 +129,7 @@ export function TicketView() {
                   <button
                     type="button"
                     onClick={() => void data.loadTicket(tv.bookingId).catch(() => undefined)}
-                    className="h-[44px] rounded-[8px] border-0 bg-sg-canvas px-[16px] text-[15px] font-[600] text-sg-text"
+                    className="h-[44px] rounded-[8px] border-0 bg-sg-canvas px-[16px] text-[15px] font-[600] text-sg-text focus-visible:outline-sg-canvas"
                   >
                     Spróbuj ponownie
                   </button>

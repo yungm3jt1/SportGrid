@@ -9,6 +9,7 @@ export const DEMO_DURATIONS: ReadonlyArray<{ min: DemoDuration; label: string; m
   { min: 90, label: "90 min", multiplier: 1.5 },
 ];
 
+/** Mnożnik ceny z DEMO_DURATIONS — jedno źródło dla etykiet chipów i sumy zamówienia. */
 export function durationMultiplier(min: DemoDuration): number {
-  return min === 90 ? 1.5 : 1;
+  return DEMO_DURATIONS.find((d) => d.min === min)?.multiplier ?? 1;
 }

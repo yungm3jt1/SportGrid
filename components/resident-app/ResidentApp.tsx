@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useRef } from "react";
+
 import { ResidentProvider, useResident } from "./state/store";
 import { ResidentMap } from "./map/ResidentMap";
 import { Sheet } from "./sheet/Sheet";
@@ -9,6 +11,7 @@ import { AuthSheet } from "./modals/AuthSheet";
 import { Toast } from "./modals/Toast";
 import { TicketView } from "./screens/TicketView";
 import { Gate } from "./screens/Gate";
+import { sheetLayout } from "./state/selectors";
 
 /**
  * Aplikacja mieszkańca — cała w jednej stronie (/app), bo mapa ma żyć przez wszystkie ekrany:
@@ -29,10 +32,31 @@ export function ResidentApp() {
  */
 function Frame() {
   const { state } = useResident();
+  // Pełny arkusz/nakładka całkowicie zasłania mapę — jej pinezki i płótno nie mogą wtedy łapać fokusu
+  // ani być czytane (inaczej pierwszy Tab ląduje na niewidocznej pinezce pod biletem/furtką).
+  const mapHidden = sheetLayout(state).full;
+
+  // Zarządzanie fokusem przy zmianie ekranu: przycisk, który zmienił ekran (np. "Kup bilet", zakładka nawigacji),
+  // zwykle znika razem ze starym widokiem i fokus spada na <body>. Wtedy przenosimy go na nagłówek nowego ekranu
+  // (ostatni [data-sg-focus] w DOM — nakładki są po arkuszu), żeby czytnik ogłosił, gdzie jesteśmy,
+  // a następny Tab startował z nowego widoku. Fokus, który przetrwał (np. pole wyszukiwania), zostawiamy.
+  const frameRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body && active.isConnected) return;
+      const targets = frameRef.current?.querySelectorAll<HTMLElement>("[data-sg-focus]");
+      targets?.[targets.length - 1]?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [state.screen, state.reveal]);
+
   return (
-    <div className="relative mx-auto h-dvh w-full max-w-[430px] overflow-hidden bg-sg-canvas font-sg text-sg-text">
+    <div ref={frameRef} className="relative mx-auto h-dvh w-full max-w-[430px] overflow-hidden bg-sg-canvas font-sg text-sg-text">
       {/* Jedna, trwała instancja mapy — nigdy nie odmontowujemy jej przy zmianie ekranu (koszt WebGL). */}
-      <ResidentMap />
+      <div className="contents" inert={mapHidden} aria-hidden={mapHidden || undefined}>
+        <ResidentMap />
+      </div>
 
       {/* Przyciemnienie mapy pod wysokim arkuszem wyszukiwarki (0.6 tylko na search, 300 ms). */}
       <div

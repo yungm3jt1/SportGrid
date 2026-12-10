@@ -45,7 +45,8 @@ export function FacilityAmenities({ o }: { o: OrderView }) {
     <section className="flex flex-col px-[16px] pt-[32px]">
       <SectionTitle className="mb-[6px]">Na miejscu</SectionTitle>
       {o.fv.content.amenities.map(([k, v]) => (
-        <div key={k} className="flex h-[46px] items-center justify-between border-b border-sg-line text-[15px]">
+        // box-content: w prototypie 46 + 1 px linii (bez border-box) — wiersz ma 47 px.
+        <div key={k} className="box-content flex h-[46px] items-center justify-between border-b border-sg-line text-[15px]">
           <span>{k}</span>
           {/* „Tak” pogrubione, a „Nie”/„Brak”/opis szarym — oko od razu wyłapuje, czego brakuje. */}
           <span className={v === "Tak" ? "font-[600]" : "text-sg-text-2"}>{v}</span>

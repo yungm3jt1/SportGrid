@@ -22,7 +22,8 @@ export function FacilitySummary({ o }: { o: OrderView }) {
   return (
     <dl onClickCapture={onClickCapture} className="m-0 flex flex-col px-[16px] pt-[4px]">
       {o.summaryRows.map(([k, v]) => (
-        <KVRow key={k} label={k} value={v} href={`#${TERM_ID}`} />
+        // box-content: prototyp ma height 48 + border 1 bez border-box (wiersz 49 px), a preflight Tailwinda daje border-box.
+        <KVRow key={k} label={k} value={v} href={`#${TERM_ID}`} className="box-content" />
       ))}
     </dl>
   );

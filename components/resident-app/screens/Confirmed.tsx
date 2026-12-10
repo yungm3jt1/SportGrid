@@ -32,13 +32,14 @@ export function Confirmed() {
                 pathProps={{ strokeDasharray: 40, className: "animate-[sg-check_380ms_ease-out_380ms_both]" }}
               />
             </span>
-            <h1 className="mb-[8px] mt-[22px] text-[34px] font-[800] leading-[1.05] tracking-[-0.035em]">{view.title}</h1>
+            <h1 data-sg-focus tabIndex={-1} className="outline-none mb-[8px] mt-[22px] text-[34px] font-[800] leading-[1.05] tracking-[-0.035em]">{view.title}</h1>
             <p className="mb-[20px] mt-0 text-[15px] leading-[1.5] text-sg-text-2">{view.text}</p>
             <dl className="m-0 flex flex-col">
+              {/* box-content: w prototypie 48 px to wysokość treści, a 1 px linii dochodzi z góry (wiersz = 49 px). */}
               {view.rows.map(([k, v], n) => (
                 <div
                   key={k}
-                  className="flex h-[48px] items-center justify-between border-t border-sg-line text-[15px]"
+                  className="box-content flex h-[48px] items-center justify-between border-t border-sg-line text-[15px]"
                   // Opóźnienie zależy od indeksu wiersza, więc jedyna wartość inline.
                   style={{ animation: `sg-fade 360ms ease ${rowDelay(n)}ms both` }}
                 >

@@ -18,7 +18,7 @@ export function FacilityHeader({ o, onBack }: { o: OrderView; onBack: () => void
       >
         <Icon name="back" />
       </button>
-      <h1 className="mb-[6px] mt-[4px] text-[34px] font-[800] leading-[1.05] tracking-[-0.035em]">{o.fv.name}</h1>
+      <h1 data-sg-focus tabIndex={-1} className="outline-none mb-[6px] mt-[4px] text-[34px] font-[800] leading-[1.05] tracking-[-0.035em]">{o.fv.name}</h1>
       <span className="text-[14px] text-sg-text-2">
         {o.fv.addr} · <span className={TONE_CLASS[o.avail.tone]}>{o.avail.text}</span>
       </span>

@@ -24,7 +24,7 @@ export function Profile() {
       {/* Jak w prototypie: ekran zakrywa uchwyt (inset 0), więc 64 px liczymy od krawędzi — tak samo jak Bilety,
           dzięki czemu nagłówki „Bilety” i „Profil” stoją w tym samym miejscu przy przełączaniu zakładek. */}
       <div className="flex grow flex-col gap-[20px] overflow-y-auto px-[16px] pb-[12px] pt-[64px]">
-        <h1 className="m-0 text-[34px] font-[800] leading-[1.05] tracking-[-0.035em]">Profil</h1>
+        <h1 data-sg-focus tabIndex={-1} className="outline-none m-0 text-[34px] font-[800] leading-[1.05] tracking-[-0.035em]">Profil</h1>
 
         {loggedOut && (
           <div className="flex flex-col gap-[16px]">

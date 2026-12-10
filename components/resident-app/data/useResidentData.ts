@@ -156,7 +156,8 @@ export function useResidentData(state: ResidentState): ResidentData {
   // --- zegar ---------------------------------------------------------------------------
   // Tykamy co 10 s, nie co sekundę: wystarczy do przełączenia "Nadchodzące" → "Teraz"
   // i stanu furtki, a nie renderuje całej aplikacji 60 razy na minutę.
-  const [nowMs, setNowMs] = useState(() => Date.now());
+  // Od pierwszego renderu czas serwera (serverNow = zegar lokalny + zmierzony skew), nie zegar urządzenia.
+  const [nowMs, setNowMs] = useState(() => serverNow());
   useEffect(() => {
     setNowMs(serverNow());
     const t = setInterval(() => setNowMs(serverNow()), NOW_TICK_MS);
