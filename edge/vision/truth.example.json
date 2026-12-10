@@ -1,0 +1,16 @@
+{
+  "_comment": "Wzor adnotacji dla walidacji na prawdziwym nagraniu. t = sekundy od poczatku klipu. Wypelnia czlowiek, ogladajac klip.",
+  "video": "klip01.mp4",
+  "consent": "UZUPELNIJ: kto (role, bez nazwisk w repo) i kiedy wyrazil zgode; miejsce nagrania",
+  "annotator": "UZUPELNIJ",
+  "crossings": [
+    { "t": 3.2, "direction": "IN", "tags": [] },
+    { "t": 7.9, "direction": "IN", "tags": ["close_pair"] },
+    { "t": 8.1, "direction": "IN", "tags": ["close_pair"] },
+    { "t": 14.0, "direction": "OUT", "tags": ["occlusion"] }
+  ],
+  "nonCrossings": [
+    { "t": 10.5, "type": "SIDEWAYS_EXIT" },
+    { "t": 18.0, "type": "REVERSAL" }
+  ]
+}

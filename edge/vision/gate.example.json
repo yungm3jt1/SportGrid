@@ -1,0 +1,60 @@
+{
+  "_comment": "Wspolrzedne znormalizowane [0,1]. A = linia zewnetrzna, B = wewnetrzna, corridor = przejscie miedzy nimi, roi = obszar analizy (tylko wejscie, bez szatni). Skalibruj na stanowisku.",
+  "lineA": [
+    [
+      0.25,
+      0.75
+    ],
+    [
+      0.75,
+      0.75
+    ]
+  ],
+  "lineB": [
+    [
+      0.25,
+      0.45
+    ],
+    [
+      0.75,
+      0.45
+    ]
+  ],
+  "corridor": [
+    [
+      0.3,
+      0.45
+    ],
+    [
+      0.7,
+      0.45
+    ],
+    [
+      0.7,
+      0.75
+    ],
+    [
+      0.3,
+      0.75
+    ]
+  ],
+  "roi": [
+    [
+      0.05,
+      0.05
+    ],
+    [
+      0.95,
+      0.05
+    ],
+    [
+      0.95,
+      0.98
+    ],
+    [
+      0.05,
+      0.98
+    ]
+  ],
+  "hysteresis": 0.02
+}
