@@ -1,10 +1,6 @@
-import { Suspense } from "react";
-import { BookingFlow } from "@/components/consumer/BookingFlow";
+import { redirect } from "next/navigation";
 
+/** „/rezerwacja” (stary lejek) → start aplikacji; zamówienie zaczyna się teraz na ekranie obiektu. */
 export default function BookingPage() {
-  return (
-    <Suspense>
-      <BookingFlow />
-    </Suspense>
-  );
+  redirect("/app");
 }

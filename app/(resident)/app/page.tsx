@@ -1,6 +1,11 @@
-import { redirect } from "next/navigation";
+import { Suspense } from "react";
+import { ResidentApp } from "@/components/resident-app/ResidentApp";
 
-/** Stary adres (v1/v2) → publiczne odkrywanie. */
-export default function LegacyApp() {
-  redirect("/");
+// Suspense jest wymagany, bo aplikacja czyta parametry adresu (useSearchParams) do głębokich linków.
+export default function ResidentAppPage() {
+  return (
+    <Suspense>
+      <ResidentApp />
+    </Suspense>
+  );
 }

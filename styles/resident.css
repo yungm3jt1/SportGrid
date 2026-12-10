@@ -1,0 +1,145 @@
+/*
+ * SPORTGRID — aplikacja mieszkańca (/app), ciemny motyw 1:1 z zatwierdzonego prototypu.
+ * Wszystko jest ograniczone do `.sg-app`, bo civic.css obsługuje też panele personelu
+ * (jasny motyw) — nie wolno zmieniać `:root` ani `body`.
+ * Tokeny mają prefiks `sg-`, bo civic ma już np. --color-canvas.
+ */
+
+/* Schibsted Grotesk (OFL) — jeden plik zmienny na podzbiór znaków obsługuje wagi 400–800.
+   Prototyp deklarował osobny @font-face dla każdej wagi wskazujący na ten sam plik;
+   jedna deklaracja z zakresem wag daje identyczny wynik i mniej reguł. */
+/* latin-ext */
+@font-face {
+  font-family: "Schibsted Grotesk";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/vendor/fonts/schibsted-grotesk/SchibstedGrotesk-latin-ext.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* latin */
+@font-face {
+  font-family: "Schibsted Grotesk";
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url("/vendor/fonts/schibsted-grotesk/SchibstedGrotesk-latin.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* `static` — zmienne CSS emitowane zawsze (nie tylko gdy użyje ich klasa),
+   bo komponenty sięgają po nie też w style={{}} (np. var(--color-sg-line)). */
+@theme static {
+  --color-sg-canvas: #09090b;
+  --color-sg-surface: #151517;
+  --color-sg-surface-2: #1f1f22;
+  --color-sg-seg: #2e2e33;
+  --color-sg-line: #262629;
+  --color-sg-line-strong: #3a3a3f;
+  --color-sg-radio: #52525b; /* tylko obwódka radia płatności — NIE dla tekstu (kontrast) */
+  --color-sg-placeholder: #71717a;
+  --color-sg-text: #f5f5f5;
+  --color-sg-text-2: #a1a1aa;
+  --color-sg-para: #d4d4d8;
+  --color-sg-muted: #8a8a93;
+  --color-sg-warn: #e5b454;
+  --color-sg-error: #ff8a7a;
+  --color-sg-loc: #5b9bff;
+
+  --font-sg: "Schibsted Grotesk", "Inter", system-ui, sans-serif;
+  --font-sg-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --ease-sg: cubic-bezier(0.22, 0.8, 0.2, 1);
+  --ease-sg-draw: cubic-bezier(0.3, 0.7, 0.2, 1);
+
+  /* Domyślne czasy z prototypu; inne czasy/opóźnienia piszemy w miejscu użycia:
+     animate-[sg-fade_320ms_ease_both] albo style={{ animation }} gdy opóźnienie jest dynamiczne. */
+  --animate-sg-fade: sg-fade 260ms ease;
+  --animate-sg-up: sg-up 420ms cubic-bezier(0.22, 0.8, 0.2, 1);
+  --animate-sg-in: sg-in 260ms ease both;
+  --animate-sg-draw: sg-draw 1000ms cubic-bezier(0.3, 0.7, 0.2, 1) 240ms both;
+  --animate-sg-check: sg-check 380ms ease-out 380ms both;
+  --animate-sg-pop: sg-pop 420ms cubic-bezier(0.22, 0.8, 0.2, 1) 80ms both;
+  --animate-sg-skel: sg-skel 1100ms ease-in-out infinite;
+  --animate-sg-toast: sg-toast 2200ms ease both;
+  --animate-sg-ping: sg-ping 900ms ease-out both;
+  --animate-sg-bar: sg-bar 2400ms linear both;
+  --animate-sg-pulse: sg-pulse 1100ms ease-out infinite;
+  --animate-sg-spin: sg-spin 800ms linear infinite;
+}
+
+/* Keyframes POZA @theme: Tailwind wycina z @theme keyframes, których nie używa żadna
+   zmienna --animate-*, a my odwołujemy się do nich głównie przez wartości dowolne. */
+@keyframes sg-spin{to{transform:rotate(360deg)}}
+@keyframes sg-fade{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes sg-up{from{transform:translateY(100%)}to{transform:none}}
+@keyframes sg-in{from{opacity:0}to{opacity:1}}
+@keyframes sg-draw{from{stroke-dashoffset:900}to{stroke-dashoffset:0}}
+@keyframes sg-check{from{stroke-dashoffset:40}to{stroke-dashoffset:0}}
+@keyframes sg-pop{0%{opacity:0;transform:scale(0.7)}70%{transform:scale(1.06)}100%{opacity:1;transform:scale(1)}}
+@keyframes sg-skel{0%,100%{opacity:0.45}50%{opacity:1}}
+@keyframes sg-toast{0%{opacity:0;transform:translate(-50%,-12px)}12%,88%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-12px)}}
+@keyframes sg-ping{from{transform:scale(1);opacity:0.6}to{transform:scale(4.2);opacity:0}}
+@keyframes sg-bar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes sg-pulse{0%{transform:scale(0.92);opacity:0.9}100%{transform:scale(1.12);opacity:0}}
+
+/* Reguły globalne prototypu w warstwie `base`: klasy Tailwinda (warstwa `utilities`)
+   zawsze je nadpisują — tak jak w prototypie styl inline nadpisywał regułę `button{}`. */
+@layer base {
+  .sg-app {
+    font-family: var(--font-sg);
+    color: var(--color-sg-text);
+    /* civic.css ustawia body line-height 1.5 i cechy Inter — prototyp ma domyślne. */
+    line-height: normal;
+    font-feature-settings: normal;
+  }
+  /* civic daje nagłówkom krój display i własny tracking — w aplikacji dziedziczą. */
+  .sg-app :is(h1, h2, h3) {
+    font-family: inherit;
+    letter-spacing: normal;
+  }
+  .sg-app a {
+    color: #f5f5f5;
+    text-decoration: none;
+  }
+  .sg-app a:hover {
+    color: #ffffff;
+  }
+  /* Każdy przycisk „ugina się” przy naciśnięciu (scale .97, 120 ms) — główny sygnał dotyku. */
+  .sg-app button {
+    font-family: inherit;
+    cursor: pointer;
+    transition: transform 120ms ease, background 180ms ease, color 180ms ease, box-shadow 180ms ease, opacity 180ms ease;
+  }
+  /* :not(:disabled) — wyłączony przycisk nie udaje, że reaguje (poprawka względem prototypu). */
+  .sg-app button:not(:disabled):active {
+    transform: scale(0.97);
+  }
+  .sg-app input::placeholder {
+    color: #71717a;
+  }
+  /* Widoczny focus klawiatury; border-radius cofamy do wartości sprzed civic (który dokłada 4px). */
+  .sg-app :is(a, button, input):focus-visible {
+    outline: 2px solid #f5f5f5;
+    outline-offset: 2px;
+    border-radius: revert-layer;
+  }
+  .sg-app .sg-noscroll {
+    scrollbar-width: none;
+  }
+  .sg-app .sg-noscroll::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* Wyłącznik ruchu jak w prototypie: bez animacji i przejść (stany `both` lądują w stanie końcowym).
+   Poza warstwą i z !important, żeby wygrał z klasami animate-[…] i stylami inline. */
+@media (prefers-reduced-motion: reduce) {
+  .sg-app *,
+  .sg-app *::before,
+  .sg-app *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

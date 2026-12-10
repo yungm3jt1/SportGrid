@@ -26,7 +26,7 @@ export function useSession(): SessionValue {
 }
 
 export const HOME_BY_ROLE: Record<Role, string> = {
-  RESIDENT: "/",
+  RESIDENT: "/app",
   SCHOOL: "/school",
   OPERATOR: "/operator",
   MUNICIPAL: "/municipal",

@@ -1,9 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { useParams } from "next/navigation";
-import { TicketView } from "@/components/consumer/Tickets";
-
-export default function TicketPage() {
-  const { id } = useParams<{ id: string }>();
-  return <TicketView id={id} />;
+/** „/moje/:id” → nakładka biletu tej rezerwacji. */
+export default async function TicketPage({ params }: { params: Promise<{ id: string }> }) {
+  redirect(`/app?s=ticket&b=${encodeURIComponent((await params).id)}`);
 }

@@ -1,7 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { MyBookings } from "@/components/consumer/Tickets";
-
+/** „/moje” → zakładka „Moje bilety”. */
 export default function MyBookingsPage() {
-  return <MyBookings />;
+  redirect("/app?s=tickets");
 }

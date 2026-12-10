@@ -64,7 +64,7 @@ export function DemoLogin() {
         <h1 className="mt-6 max-w-2xl text-3xl font-semibold tracking-tight sm:text-4xl">Zaloguj się</h1>
         <p className="mt-3 max-w-2xl text-[17px] text-ink-muted">
           Wersja demonstracyjna: wybierz konto. Mieszkańcy mogą też szukać obiektów bez logowania —{" "}
-          <Link href="/" className="font-medium text-brand underline">przejdź do wyszukiwarki</Link>.
+          <Link href="/app" className="font-medium text-brand underline">przejdź do wyszukiwarki</Link>.
         </p>
 
         <section aria-labelledby="accounts" className="mt-10">

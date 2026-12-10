@@ -1,0 +1,150 @@
+"use client";
+
+import { useEffect, useId, useRef } from "react";
+import { CODE_DIGITS, PHONE_DIGITS } from "@/lib/demo";
+import { useResident } from "../state/store";
+import { authView } from "../state/selectors";
+import { Button } from "../ui/Button";
+import { Spinner } from "../ui/Spinner";
+import { useModalFocus } from "./useModalFocus";
+
+// DEMO: logowanie SMS jest udawane (lib/demo/auth.ts) — dowolny numer i kod logują na konto z seeda.
+
+/** "600100200" → "600 100 200" — wpisywany numer wygląda jak placeholder (stąd maxLength 11 w prototypie). */
+function groupPhone(digits: string): string {
+  return digits.replace(/(\d{3})(?=\d)/g, "$1 ");
+}
+
+/**
+ * Arkusz logowania numerem telefonu. Kroki i czasy (800 ms wysyłki, 900 ms weryfikacji)
+ * prowadzą akcje store'u; po sukcesie akcja sama czyta AKTUALNY stan i kontynuuje
+ * zamówienie (then="order") albo zostaje na profilu (then="profile").
+ */
+export function AuthSheet() {
+  const { state, actions } = useResident();
+  const view = authView(state);
+  const auth = state.auth;
+
+  const rootRef = useRef<HTMLDivElement>(null);
+  const phoneRef = useRef<HTMLInputElement>(null);
+  const codeRef = useRef<HTMLInputElement>(null);
+  const phoneTitleId = useId();
+  const codeTitleId = useId();
+
+  // closeAuth sam odmawia w trakcie wysyłania/sprawdzania (jak zablokowane tło w prototypie).
+  useModalFocus(view.open, rootRef, actions.closeAuth);
+
+  // Każdy krok ma jedno pole — dajemy mu fokus, żeby od razu wyskoczyła klawiatura numeryczna.
+  const focusKey = !view.open ? "closed" : view.codeStep ? "code" : "phone";
+  useEffect(() => {
+    if (focusKey === "closed") return;
+    (focusKey === "code" ? codeRef.current : phoneRef.current)?.focus({ preventScroll: true });
+  }, [focusKey]);
+
+  if (!view.open) return null;
+
+  return (
+    <div ref={rootRef} className="absolute inset-0">
+      <button
+        type="button"
+        aria-label="Zamknij logowanie"
+        onClick={actions.closeAuth}
+        className="absolute inset-0 h-full w-full border-0 bg-[rgba(0,0,0,0.6)] transform-none animate-[sg-in_260ms_ease_both]"
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={view.codeStep ? codeTitleId : phoneTitleId}
+        className="absolute right-0 bottom-0 left-0 flex flex-col gap-[16px] rounded-[16px_16px_0_0] bg-sg-surface p-[22px_16px_22px] animate-[sg-up_380ms_cubic-bezier(0.22,0.8,0.2,1)]"
+      >
+        {view.phoneStep && (
+          <form
+            // <form>: Enter w polu numeru = "Wyślij kod" (prototyp miał tylko przycisk).
+            onSubmit={(e) => {
+              e.preventDefault();
+              actions.sendCode();
+            }}
+            className="flex flex-col gap-[16px] animate-[sg-fade_240ms_ease]"
+          >
+            <div className="flex flex-col gap-[6px]">
+              <h2 id={phoneTitleId} className="m-0 text-[22px] font-[700] tracking-[-0.02em]">
+                Podaj numer telefonu
+              </h2>
+              <span className="text-[14px] leading-[1.45] text-sg-text-2">
+                Wyślemy SMS z kodem. Konto powstanie przy pierwszym logowaniu.
+              </span>
+            </div>
+            {/* Pole ma outline: none (prototyp), więc fokus klawiatury pokazuje cała ramka (poprawka a11y). */}
+            <label className="flex h-[60px] items-center gap-[12px] rounded-[8px] bg-sg-canvas px-[16px] shadow-[inset_0_0_0_1px_#3A3A3F] has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-sg-text">
+              <span className="text-[20px] font-[600] text-sg-text-2">+48</span>
+              <input
+                ref={phoneRef}
+                type="tel"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={11}
+                aria-label="Numer telefonu"
+                placeholder="600 100 200"
+                value={groupPhone(auth.phone)}
+                onChange={(e) => actions.setPhone(e.target.value)}
+                readOnly={view.sending}
+                className="h-[56px] min-w-0 grow border-0 bg-transparent font-[inherit] text-[20px] font-[600] tracking-[0.04em] text-sg-text outline-none"
+              />
+            </label>
+            <span className="text-[13px] text-sg-text-2">Tryb demo: wpisz dowolne 9 cyfr, SMS nie zostanie wysłany.</span>
+            {/* Podczas wysyłania przycisk zostaje BIAŁY ze spinnerem, więc nie dajemy mu `disabled`
+                (Button by go wyszarzył) — tylko aria-disabled; drugie kliknięcie i tak ignoruje sendCode. */}
+            <Button
+              type="submit"
+              busy={view.sending}
+              disabled={auth.phone.length !== PHONE_DIGITS}
+              aria-disabled={view.phoneOff || undefined}
+            >
+              {view.phoneCta}
+            </Button>
+          </form>
+        )}
+
+        {view.codeStep && (
+          <div className="flex flex-col gap-[16px] animate-[sg-fade_240ms_ease]">
+            <div className="flex flex-col gap-[6px]">
+              <h2 id={codeTitleId} className="m-0 text-[22px] font-[700] tracking-[-0.02em]">
+                Wpisz kod z SMS-a
+              </h2>
+              <span className="text-[14px] leading-[1.45] text-sg-text-2">
+                Wysłaliśmy 4 cyfry na numer {view.phonePretty}.
+              </span>
+            </div>
+            {/* Brak przycisku "Zaloguj": czwarta cyfra sama uruchamia weryfikację (setCode). */}
+            <input
+              ref={codeRef}
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={CODE_DIGITS}
+              aria-label="Kod z SMS-a"
+              placeholder="0000"
+              value={auth.code}
+              onChange={(e) => actions.setCode(e.target.value)}
+              readOnly={view.verifying}
+              className="h-[64px] rounded-[8px] border-0 bg-sg-canvas px-[16px] text-center font-sg-mono text-[28px] font-[600] tracking-[0.6em] text-sg-text shadow-[inset_0_0_0_1px_#3A3A3F] outline-offset-0"
+            />
+            <div role="status" className="flex h-[24px] items-center justify-center gap-[10px] text-[14px] text-sg-text-2">
+              {view.verifying && <Spinner variant="on-dark" />}
+              {view.codeHint}
+            </div>
+            {/* Błąd logowania demo (np. brak sieci) — prototyp nie miał tego stanu; styl jak błąd płatności. */}
+            {auth.error && (
+              <p role="alert" className="m-0 text-[14px] leading-[1.4] font-[500] text-sg-error">
+                {auth.error}
+              </p>
+            )}
+            <Button variant="text" onClick={actions.backToPhone}>
+              Zmień numer
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

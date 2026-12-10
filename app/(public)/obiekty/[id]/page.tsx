@@ -1,14 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { useParams } from "next/navigation";
-import { Suspense } from "react";
-import { FacilityDetail } from "@/components/consumer/FacilityDetail";
-
-export default function FacilityPage() {
-  const { id } = useParams<{ id: string }>();
-  return (
-    <Suspense>
-      <FacilityDetail id={id} />
-    </Suspense>
-  );
+/** „/obiekty/:id” → ekran obiektu w /app. */
+export default async function FacilityPage({ params }: { params: Promise<{ id: string }> }) {
+  redirect(`/app?s=facility&f=${encodeURIComponent((await params).id)}`);
 }

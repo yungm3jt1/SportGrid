@@ -1,10 +1,6 @@
-import { Suspense } from "react";
-import { Discover } from "@/components/consumer/Discover";
+import { redirect } from "next/navigation";
 
+/** „/” → aplikacja mieszkańca (mapa i wyszukiwarka). */
 export default function HomePage() {
-  return (
-    <Suspense>
-      <Discover />
-    </Suspense>
-  );
+  redirect("/app");
 }

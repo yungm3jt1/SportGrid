@@ -1,12 +1,9 @@
 import type { ReactNode } from "react";
-import { PublicSessionProvider } from "@/components/auth/PublicSession";
-import { ConsumerShell } from "@/components/consumer/ConsumerShell";
 
-/** Część publiczna (mieszkańcy): odkrywanie, obiekty, lejek rezerwacji, bilety. Logowanie tylko gdy potrzebne. */
+/**
+ * Dawne publiczne adresy mieszkańca (v3). Każda strona tylko przekierowuje do /app,
+ * więc nie ma tu powłoki ConsumerShell ani sesji — redirect dzieje się po stronie serwera.
+ */
 export default function PublicLayout({ children }: { children: ReactNode }) {
-  return (
-    <PublicSessionProvider>
-      <ConsumerShell>{children}</ConsumerShell>
-    </PublicSessionProvider>
-  );
+  return children;
 }
