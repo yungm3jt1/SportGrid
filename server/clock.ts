@@ -9,6 +9,8 @@
  *    serwera (env), nigdy z żądania. /api/v1/meta raportuje tryb, żeby UI mógł to oznaczyć.
  *  - TEST: ustawiany w testach (setTestNow).
  */
+import { isDemoModeEnabled } from "./config";
+
 let testNow: Date | null = null;
 
 /**
@@ -19,7 +21,8 @@ let testNow: Date | null = null;
 const processStart = Math.round(performance.timeOrigin);
 
 function demoBase(): number | null {
-  if ((process.env.DEMO_MODE ?? "").toLowerCase() !== "true") return null;
+  // ta sama blokada co logowanie demo: w produkcji wymaga DEMO_DEPLOYMENT_ACK
+  if (!isDemoModeEnabled()) return null;
   const raw = process.env.DEMO_CLOCK_START?.trim();
   if (!raw) return null;
   const t = Date.parse(raw);

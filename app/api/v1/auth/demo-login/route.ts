@@ -14,6 +14,8 @@ export const dynamic = "force-dynamic";
  */
 export const POST = route(async (req) => {
   if (!config.demoMode) throw err.notFound("Endpoint");
+  // drugi poziom: tylko na bazie z markerem syntetycznego seeda (prawdziwa baza go nie ma)
+  if (!(await prisma.seedInfo.findUnique({ where: { id: 1 } }))) throw err.notFound("Endpoint");
   const body = await parseBody(req, DemoLoginBody);
   const user = await prisma.user.findUnique({ where: { id: body.userId } });
   if (!user) throw err.notFound("Konto demo");

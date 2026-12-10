@@ -7,9 +7,46 @@ function int(name: string, fallback: number): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+/** Wartość, którą trzeba jawnie ustawić, by tryb demo zadziałał w buildzie produkcyjnym (next start). */
+export const DEMO_DEPLOYMENT_ACK = "synthetic-local-demo";
+
+const isProduction = () => process.env.NODE_ENV === "production";
+let warnedDemoBlocked = false;
+
+/**
+ * Tryb demo (logowanie jednym kliknięciem jako dowolne konto + zegar demo).
+ * Zabezpieczenie przed przypadkowym włączeniem w produkcji: przy NODE_ENV=production wymaga DODATKOWO
+ * DEMO_DEPLOYMENT_ACK=synthetic-local-demo (ustawiają je tylko skrypty demo/E2E, nie .env.example).
+ * Drugi poziom: demo-login działa wyłącznie na bazie z markerem syntetycznego seeda (SeedInfo).
+ */
+export function isDemoModeEnabled(): boolean {
+  if ((process.env.DEMO_MODE ?? "false").toLowerCase() !== "true") return false;
+  if (isProduction() && process.env.DEMO_DEPLOYMENT_ACK !== DEMO_DEPLOYMENT_ACK) {
+    if (!warnedDemoBlocked) {
+      warnedDemoBlocked = true;
+      console.warn("[config] DEMO_MODE=true zignorowane w produkcji (brak DEMO_DEPLOYMENT_ACK) — tryb demo wyłączony.");
+    }
+    return false;
+  }
+  return true;
+}
+
+const DEV_PLACEHOLDER_SECRETS = new Set([
+  "dev-only-change-me-dev-only-change-me-0000",
+  "dev-only-ticket-hmac-secret-change-me",
+  "0".repeat(64),
+]);
+
+/** W produkcji (poza potwierdzonym demo na danych syntetycznych) odrzucamy znane wartości deweloperskie. */
+function rejectPlaceholder(name: string, value: string): void {
+  if (isProduction() && !isDemoModeEnabled() && DEV_PLACEHOLDER_SECRETS.has(value)) {
+    throw new Error(`${name} ma wartość deweloperską z .env.example — ustaw prawdziwy sekret w produkcji`);
+  }
+}
+
 export const config = {
   get demoMode(): boolean {
-    return (process.env.DEMO_MODE ?? "false").toLowerCase() === "true";
+    return isDemoModeEnabled();
   },
   get holdMinutes(): number {
     return 15;
@@ -40,6 +77,7 @@ export const config = {
       if (process.env.NODE_ENV === "production") throw new Error("TICKET_HMAC_SECRET is required");
       return "dev-only-ticket-hmac-secret-change-me";
     }
+    rejectPlaceholder("TICKET_HMAC_SECRET", s);
     return s;
   },
   get ticketEncKey(): Buffer {
@@ -48,6 +86,7 @@ export const config = {
       if (process.env.NODE_ENV === "production") throw new Error("TICKET_ENC_KEY_HEX (32 bytes hex) is required");
       return Buffer.alloc(32, 7);
     }
+    rejectPlaceholder("TICKET_ENC_KEY_HEX", hex);
     return Buffer.from(hex, "hex");
   },
   get optimizerMaxRequests(): number {

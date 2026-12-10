@@ -27,6 +27,8 @@ const env: NodeJS.ProcessEnv = {
   SEED_TOKENS_FILE: ".secrets/device-tokens.e2e.json",
   NEXT_DIST_DIR: ".next-e2e",
   DEMO_MODE: "true",
+  // build produkcyjny: tryb demo wymaga jawnego potwierdzenia (dane syntetyczne, lokalnie)
+  DEMO_DEPLOYMENT_ACK: "synthetic-local-demo",
   // scenariusz B: aktywna rezerwacja konta demo (sala SP 104, 15.12 18:30) — test otwarcia wejścia
   DEMO_CLOCK_START: process.env.E2E_CLOCK ?? "2026-12-15T17:25:00.000Z",
   NODE_ENV: "production",
