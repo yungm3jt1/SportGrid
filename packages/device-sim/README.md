@@ -40,8 +40,23 @@ Klawisze w terminalu: `o` offline, `b` niska bateria, `d` duplikat komendy, `f` 
 
 ## Testy
 
-`npm test` — 21 testów: ważna komenda, z/bez czujnika, wygaśnięcie wg zegara serwera, opóźnienie > TTL, zbyt długi TTL, nieznany typ, awaria wykonawczego, utrata sieci, zgubiony ACK, duplikat, restart z trwałym stanem, odrzucony ACK, offline, niska bateria, brak tokenu w logach, oraz pełny przebieg HTTP na atrapie (offline 503 → heartbeat → unlock 202 → poll → ACK → ACKED, idempotentny requestId, wygaśnięcie po stronie serwera, zły token 401, wymóg HTTPS).
+`npm test` — 21 testów jednostkowych: ważna komenda, z/bez czujnika, wygaśnięcie wg zegara serwera, opóźnienie > TTL, zbyt długi TTL, nieznany typ, awaria wykonawczego, utrata sieci, zgubiony ACK, duplikat, restart z trwałym stanem, odrzucony ACK, offline, niska bateria, brak tokenu w logach, oraz pełny przebieg HTTP na atrapie (offline 503 → heartbeat → unlock 202 → poll → ACK → ACKED, idempotentny requestId, wygaśnięcie po stronie serwera, zły token 401, wymóg HTTPS).
+
+## Test z prawdziwym backendem (Agent 2)
+
+```bash
+docker compose exec db createdb -U sportgrid sportgrid_test_optimizer   # jednorazowo (wspólna baza testów Agenta 3)
+npm run test:integration -w @sportgrid/device-sim
+```
+
+Prawdziwe handlery tras (`commands/next`, `ack`, `heartbeat`, `count-events`) wystawione przez most HTTP, PostgreSQL, kontrolowany zegar serwera; po drugiej stronie prawdziwy `SmartGateDevice` + `createHttpTransport`. Scenariusze (10, w tym próba na sucho `scripts/hw-validate.ts` z symulatorem w roli płytki): aktywna rezerwacja → unlock 202 → poll → jeden impuls → ACK → `ACKED` (+ duplikat bez impulsu); komenda wygasła przed pobraniem; zgubiony ACK + restart z trwałym stanem; utrata sieci; nieuprawniony użytkownik; urządzenie offline → 503; anulowanie rezerwacji przed wykonaniem → `FAILED`; licznik OpenCV (Python `edge/vision`) → `count-events` (przyjęte, ostrzeżenie niskiej pewności, zły token odrzucony).
+
+Na żywo (serwer `npm run dev`, zegar rzeczywisty) sprawdzono: heartbeat przyjęty, poll → brak komend, zły token → 401, token innego urządzenia → 403. Pełny scenariusz B na żywo wymaga `DEMO_CLOCK_START` (zob. `npm run demo:info`).
+
+## Walidacja fizycznej płytki
+
+`node scripts/hw-validate.ts --base <API> --device <id HTTP_POLL> --user <właściciel biletu> --booking <id> [--out wynik.json]` — półautomatyczna: steruje API (unlock, status komendy, stan urządzenia) i pyta człowieka o obserwacje (jeden impuls, brak drugiego, brak impulsu po powrocie sieci / po restarcie). Wynik PASS / FAIL / SKIPPED / NOT_CONFIRMED. Procedura: `edge/esp32/HARDWARE_VALIDATION.md`.
 
 ## ESP32
 
-Firmware (`edge/esp32/`) — dopiero po potwierdzeniu fizycznego zestawu (model płytki, typ i napięcie/prąd elementu wykonawczego, driver, zasilanie, czujnik). Logika ma być 1:1 z `src/device.ts`. Element wykonawczy nigdy bezpośrednio z GPIO; tylko stanowisko demo, nie drzwi szkoły ani droga ewakuacyjna.
+Firmware: `edge/esp32/` — logika 1:1 z `src/device.ts`, kompiluje się dla ESP32 Dev Module; **nie uruchomiony na sprzęcie**, dopóki zespół nie potwierdzi zestawu (lista kontrolna w `edge/esp32/README.md`). Element wykonawczy nigdy bezpośrednio z GPIO; tylko stanowisko demo, nie drzwi szkoły ani droga ewakuacyjna.
