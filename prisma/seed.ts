@@ -19,13 +19,14 @@ async function main() {
   const tokens = await writeDataset(prisma, ds);
   await prisma.$disconnect();
 
-  const dir = path.resolve(process.cwd(), ".secrets");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(dir, "device-tokens.json"), JSON.stringify(tokens, null, 2) + "\n", { mode: 0o600 });
+  // SEED_TOKENS_FILE: osobny plik dla izolowanych baz (E2E, fixtures) — nie nadpisuje tokenów bazy dev
+  const tokensFile = path.resolve(process.cwd(), process.env.SEED_TOKENS_FILE ?? ".secrets/device-tokens.json");
+  mkdirSync(path.dirname(tokensFile), { recursive: true });
+  writeFileSync(tokensFile, JSON.stringify(tokens, null, 2) + "\n", { mode: 0o600 });
 
   console.log(`SPORTGRID seed OK (dane SYNTETYCZNE) — seed=${DEMO_IDS.seed}, kotwica=${anchorDate}, ${Date.now() - t0} ms`);
   console.table(ds.meta.summary);
-  console.log(`Tokeny urządzeń HTTP_POLL zapisane w .secrets/device-tokens.json (${Object.keys(tokens).length} szt., nie commitować).`);
+  console.log(`Tokeny urządzeń HTTP_POLL zapisane w ${path.relative(process.cwd(), tokensFile)} (${Object.keys(tokens).length} szt., nie commitować).`);
 }
 
 main().catch((e) => {

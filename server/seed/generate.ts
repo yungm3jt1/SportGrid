@@ -107,6 +107,7 @@ export function generateDataset(opts: { seed: number; anchorDate: string }): Dat
     bufferMinutes: f.bufferMinutes,
     bookingMode: f.bookingMode,
     accessibility: f.accessibility as Prisma.InputJsonValue,
+    createdAt: addDays_(anchorStart, -200),
   }));
   const zones: Dataset["zones"] = FACILITIES.flatMap((f) => f.zones.map((z) => ({ id: z.id, facilityId: f.id, name: z.name })));
   const resources: Dataset["resources"] = FACILITIES.flatMap((f) =>
@@ -120,6 +121,7 @@ export function generateDataset(opts: { seed: number; anchorDate: string }): Dat
       durationMinutes: r.durationMinutes,
       requiredZoneIds: r.requiredZoneIds,
       sports: r.sports,
+      createdAt: addDays_(anchorStart, -200),
     })),
   );
   const facilityOf = new Map<string, FacilityDef>();
@@ -248,7 +250,8 @@ export function generateDataset(opts: { seed: number; anchorDate: string }): Dat
           const reason = rng.pick(SCHOOL_EVENTS);
           const start = addMinutes(warsawToUtc(date, from), 60);
           const end = addMinutes(start, 120);
-          const createdAt = addMinutes(start, -rng.int(3, 12) * 24 * H);
+          // planowane wcześniej, ale nigdy „po” chwili zrzutu danych (brak rekordów z przyszłości)
+          const createdAt = new Date(Math.min(addMinutes(start, -rng.int(3, 12) * 24 * H).getTime(), addMinutes(snapshotAt, -60).getTime()));
           for (const r of res) {
             const b = addBlock(r.id, start, end, "SCHOOL", reason, createdAt, `${s.id}-admin`);
             blockersByResource.get(r.id)!.push(b);
@@ -297,6 +300,9 @@ export function generateDataset(opts: { seed: number; anchorDate: string }): Dat
     const leadDays = isGroup ? rng.int(3, 14) : rng.int(0, 5);
     let createdAt = opts.createdAt ?? addMinutes(slot.startAt, -(leadDays * 24 + rng.int(1, 10)) * H);
     if (createdAt > snapshotAt) createdAt = addMinutes(snapshotAt, -rng.int(1, 72) * H);
+    // Korekta 10.12 (bez dodatkowego losowania, by nie przesuwać sekwencji PRNG): płatność (+4 min)
+    // i potwierdzenie muszą być przed chwilą zrzutu — rezerwację utworzoną „dokładnie teraz” cofamy o 10 min.
+    else if (createdAt > addMinutes(snapshotAt, -10)) createdAt = addMinutes(snapshotAt, -10);
     if (createdAt >= slot.startAt) createdAt = addMinutes(slot.startAt, -2 * H);
     const n = bookings.filter((b) => b.resourceId === r.id && (b.startAt as Date).getTime() === slot.startAt.getTime()).length;
     const id = `bk-${r.id}-${compact(dateOf(slot.startAt))}-${hhmm(slot.startAt)}-${n + 1}`;
@@ -633,7 +639,9 @@ export function generateDataset(opts: { seed: number; anchorDate: string }): Dat
     const who = requester(sport);
     const flex = rng.pick([0, 30, 60, 90]);
     const earliest = addMinutes(b.startAt as Date, -rng.pick([0, 30, 60]));
-    const dur = r.durationMinutes === 90 && rng.chance(0.5) ? 90 : 60;
+    // Czas żądania zgodny z zasobem: sala 90 min -> 90 lub 60; basen -> 45 (sesja); pozostałe -> 60.
+    // (Korekta 10.12: wcześniej każdy zasób nie-90 dawał 60 min, także basen z sesjami 45 min.)
+    const dur = r.durationMinutes === 90 && rng.chance(0.5) ? 90 : r.durationMinutes;
     const alt = compatible(sport).filter((x) => x.f.id !== f.id).map((x) => x.f.id);
     addDemand({
       ...who,
@@ -783,8 +791,38 @@ export function generateDataset(opts: { seed: number; anchorDate: string }): Dat
   makeClusters(1, UPCOMING_DAYS - 1, 12, "OPEN");
   makeClusters(-HISTORY_DAYS + 1, -1, 10, "UNFULFILLED");
 
+  // Edge (CELOWO niewykonalne): pływanie 60 min, a basen oferuje wyłącznie sesje 45 min.
+  // Utrzymane do testowania powodów nieobsłużenia — dodane na końcu, by nie przesuwać sekwencji PRNG.
+  const intentionallyImpossible: { offset: number; status: "OPEN" | "UNFULFILLED" }[] = [
+    { offset: -30, status: "UNFULFILLED" },
+    { offset: -12, status: "UNFULFILLED" },
+    { offset: 4, status: "OPEN" },
+  ];
+  for (const x of intentionallyImpossible) {
+    let date = addDays(anchor, x.offset);
+    while (isWeekend(date) || HOLIDAYS.includes(date.slice(5))) date = addDays(date, 1);
+    const earliest = warsawToUtc(date, "16:00");
+    const g = groupById.get("grp-13")!;
+    addDemand({
+      userId: g.leaderId,
+      groupId: g.id,
+      requestedSport: "SWIMMING",
+      earliestStart: earliest,
+      latestEnd: addMinutes(earliest, 240),
+      durationMinutes: 60,
+      partySize: g.size,
+      preferredFacilityIds: ["pool-01"],
+      maxPriceGrosze: null,
+      flexibilityMinutes: 0,
+      status: x.status,
+      unfulfilledReason: x.status === "UNFULFILLED" ? "DURATION_EXCEEDS_SESSION" : null,
+      createdAt: new Date(Math.min(addMinutes(earliest, -3 * 24 * H).getTime(), addMinutes(snapshotAt, -120).getTime())),
+    });
+  }
+
   const summary = {
     contentionClusters: clusters,
+    intentionallyImpossibleRequests: intentionallyImpossible.length,
     schools: schools.length,
     facilities: facilities.length,
     resources: resources.length,
