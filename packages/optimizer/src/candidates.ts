@@ -7,7 +7,10 @@ import type {
   UnassignedReason,
 } from './types.ts';
 
-/** Domyślne mapowanie sportów, gdy adapter nie poda `sports` (dane demo). */
+/**
+ * Pomocnik dla adapterów/danych demo: przykładowe sporty dla znanych typów. Algorytm go NIE używa —
+ * zgodność wynika wyłącznie z `OptimizerResource.sports`.
+ */
 export function defaultSportsForKind(kind: FacilityKind): string[] {
   switch (kind) {
     case 'PITCH':
@@ -16,8 +19,12 @@ export function defaultSportsForKind(kind: FacilityKind): string[] {
       return ['volleyball', 'basketball', 'futsal', 'badminton', 'handball'];
     case 'POOL':
       return ['swimming'];
+    default:
+      return [];
   }
 }
+
+const norm = (s: string) => s.trim().toUpperCase();
 
 export interface PreparedSlot extends Interval {
   cap: number;
@@ -91,12 +98,10 @@ export const DEFAULT_WEIGHTS: ScoreWeights = {
 };
 
 export function prepareResources(input: OptimizerInput): PreparedResource[] {
-  const staffByFacility = new Map<string, Interval[]>();
-  for (const w of input.staffWindows ?? []) {
-    const list = staffByFacility.get(w.facilityId) ?? [];
-    list.push({ start: toMin(w.startAt), end: toMin(w.endAt) });
-    staffByFacility.set(w.facilityId, list);
-  }
+  const staffFor = (res: OptimizerResource): Interval[] =>
+    (input.staffWindows ?? [])
+      .filter((w) => (w.resourceId ? w.resourceId === res.id : w.facilityId === res.facilityId))
+      .map((w) => ({ start: toMin(w.startAt), end: toMin(w.endAt) }));
   const sortedRes = [...input.resources].sort((a, b) => cmpStr(a.id, b.id));
   return sortedRes.map((res) => {
     const slots = input.slots
@@ -106,10 +111,10 @@ export function prepareResources(input: OptimizerInput): PreparedResource[] {
       .sort((a, b) => a.start - b.start || a.end - b.end);
     return {
       res,
-      sports: new Set(res.sports ?? defaultSportsForKind(res.facilityKind)),
+      sports: new Set((res.sports ?? []).map(norm)),
       slots,
       freeWindows: mergeIntervals(slots.filter((s) => s.cap > 0)),
-      staff: res.requiresStaff ? mergeIntervals(staffByFacility.get(res.facilityId) ?? []) : [],
+      staff: res.requiresStaff ? mergeIntervals(staffFor(res)) : [],
     };
   });
 }
@@ -198,9 +203,9 @@ export function buildCandidates(
       const res = pr.res;
       if (allowed && !allowed.has(res.id)) return;
       stage.allowed++;
-      if (!pr.sports.has(request.requestedSport)) return;
+      if (!pr.sports.has(norm(request.requestedSport))) return;
       stage.sport++;
-      if (request.partySize > res.capacity) return;
+      if (request.partySize > Math.min(res.capacity, res.maxPartySize ?? Infinity)) return;
       stage.size++;
       if (exact) {
         // Rezerwacja = jeden cały slot (hold nie łączy slotów). Slot krótszy niż żądany czas nie obsłuży żądania.

@@ -7,7 +7,8 @@
  * buduje z aktualnych Resource/Slot/ScheduleBlock — optymalizator nie odpytuje bazy.
  */
 
-export type FacilityKind = 'PITCH' | 'HALL' | 'POOL';
+/** Typ obiektu — wyłącznie informacyjny (dowolny napis, np. 'CLIMBING_WALL'); algorytm nie zawiera logiki zależnej od typu. */
+export type FacilityKind = 'PITCH' | 'HALL' | 'POOL' | (string & {});
 export type ResourceMode = 'EXCLUSIVE' | 'CAPACITY';
 
 /** Zgodne z kontraktem v1: DemandRequest. */
@@ -37,20 +38,26 @@ export interface DemandRequest {
 export interface OptimizerResource {
   id: string;
   facilityId: string;
-  facilityKind: FacilityKind;
+  /** Informacyjne — nie wpływa na decyzje algorytmu. */
+  facilityKind?: FacilityKind;
   mode: ResourceMode;
   /** EXCLUSIVE: maks. liczba osób na raz; CAPACITY: łączny limit osób jednocześnie. */
   capacity: number;
+  /** Opcjonalny dodatkowy limit grupy (np. facility.rules.maxPeople sprawdzany w hold). Efektywny limit = min(capacity, maxPartySize). */
+  maxPartySize?: number;
   /**
    * Cena brutto za blok `durationMinutes`.
    * EXCLUSIVE: za cały zasób (grupa płaci raz). CAPACITY: za osobę.
    */
   priceGrossGrosze: number;
   durationMinutes: number;
-  /** Sporty możliwe na zasobie. Jeśli brak — `defaultSportsForKind(facilityKind)`. */
+  /**
+   * Sporty/aktywności możliwe na zasobie (porównanie bez rozróżniania wielkości liter). Jedyne źródło zgodności —
+   * brak listy = zasób niezgodny z każdym żądaniem (bez zgadywania po typie obiektu).
+   */
   sports?: string[];
   bufferMinutes: number;
-  /** Np. basen — wymaga ratownika w całym przedziale. */
+  /** Wymaga nadzoru (np. ratownik, instruktor) w całym slocie — pokrycie przez `staffWindows`. */
   requiresStaff: boolean;
 }
 
@@ -66,9 +73,13 @@ export interface AvailabilitySlot {
   priceGrosze?: number;
 }
 
-/** Okno dostępności personelu (np. ratownika) dla obiektu. */
+/**
+ * Okno dostępności nadzoru. Z `resourceId` — dotyczy tylko tego zasobu (np. jednego toru);
+ * bez — wszystkich zasobów obiektu `facilityId`.
+ */
 export interface StaffWindow {
   facilityId: string;
+  resourceId?: string;
   startAt: string;
   endAt: string;
 }

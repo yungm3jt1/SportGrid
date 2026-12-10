@@ -14,23 +14,23 @@ export function at(hhmm: string, date = DEMO_DATE): string {
 
 export const RESOURCES: Record<string, OptimizerResource> = {
   'pitch-01-field': {
-    id: 'pitch-01-field', facilityId: 'pitch-01', facilityKind: 'PITCH', mode: 'EXCLUSIVE',
+    id: 'pitch-01-field', facilityId: 'pitch-01', facilityKind: 'PITCH', mode: 'EXCLUSIVE', sports: ['football', 'running'],
     capacity: 30, priceGrossGrosze: 12000, durationMinutes: 60, bufferMinutes: 15, requiresStaff: false,
   },
   'pitch-02-field': {
-    id: 'pitch-02-field', facilityId: 'pitch-02', facilityKind: 'PITCH', mode: 'EXCLUSIVE',
+    id: 'pitch-02-field', facilityId: 'pitch-02', facilityKind: 'PITCH', mode: 'EXCLUSIVE', sports: ['football', 'running'],
     capacity: 30, priceGrossGrosze: 10000, durationMinutes: 60, bufferMinutes: 15, requiresStaff: false,
   },
   'hall-01-main': {
-    id: 'hall-01-main', facilityId: 'hall-01', facilityKind: 'HALL', mode: 'EXCLUSIVE',
+    id: 'hall-01-main', facilityId: 'hall-01', facilityKind: 'HALL', mode: 'EXCLUSIVE', sports: ['volleyball', 'basketball', 'futsal', 'badminton', 'handball'],
     capacity: 24, priceGrossGrosze: 15000, durationMinutes: 60, bufferMinutes: 10, requiresStaff: false,
   },
   'hall-02-main': {
-    id: 'hall-02-main', facilityId: 'hall-02', facilityKind: 'HALL', mode: 'EXCLUSIVE',
+    id: 'hall-02-main', facilityId: 'hall-02', facilityKind: 'HALL', mode: 'EXCLUSIVE', sports: ['volleyball', 'basketball', 'futsal', 'badminton', 'handball'],
     capacity: 14, priceGrossGrosze: 9000, durationMinutes: 60, bufferMinutes: 10, requiresStaff: false,
   },
   'pool-01-open': {
-    id: 'pool-01-open', facilityId: 'pool-01', facilityKind: 'POOL', mode: 'CAPACITY',
+    id: 'pool-01-open', facilityId: 'pool-01', facilityKind: 'POOL', mode: 'CAPACITY', sports: ['swimming'],
     capacity: 30, priceGrossGrosze: 1500, durationMinutes: 60, bufferMinutes: 0, requiresStaff: true,
   },
 };

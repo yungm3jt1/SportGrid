@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { buildCandidates, defaultSportsForKind, prepareResources } from '../src/candidates.ts';
+import { buildCandidates, prepareResources } from '../src/candidates.ts';
 import { AssignmentState } from '../src/state.ts';
 import type { Candidate } from '../src/candidates.ts';
 import type { OptimizerInput, OptimizerResult } from '../src/types.ts';
@@ -37,8 +37,8 @@ export function assertValid(input: OptimizerInput, result: OptimizerResult): voi
       assert.equal(e - s, r.durationMinutes * MIN, 'długość');
     }
     assert.equal(a.partySize, r.partySize, 'grupa nie może być dzielona');
-    assert.ok((res.sports ?? defaultSportsForKind(res.facilityKind)).includes(r.requestedSport), 'sport');
-    assert.ok(r.partySize <= res.capacity, 'pojemność zasobu');
+    assert.ok((res.sports ?? []).some((x) => x.toUpperCase() === r.requestedSport.toUpperCase()), 'sport');
+    assert.ok(r.partySize <= Math.min(res.capacity, res.maxPartySize ?? Infinity), 'pojemność zasobu');
     const flex = r.flexibilityMinutes * MIN;
     // okno dotyczy żądanego czasu gry [s, s + dur) — slot może być dłuższy
     assert.ok(s >= ms(r.earliestStart) - flex && s + r.durationMinutes * MIN <= ms(r.latestEnd) + flex, `okno ${a.requestId}`);
@@ -46,7 +46,7 @@ export function assertValid(input: OptimizerInput, result: OptimizerResult): voi
     if (r.maxPriceGrosze !== undefined) assert.ok(a.priceGrosze! <= r.maxPriceGrosze, 'budżet');
     if (res.requiresStaff) {
       assert.ok(
-        (input.staffWindows ?? []).some((w) => w.facilityId === res.facilityId && ms(w.startAt) <= s && e <= ms(w.endAt)),
+        (input.staffWindows ?? []).some((w) => (w.resourceId ? w.resourceId === res.id : w.facilityId === res.facilityId) && ms(w.startAt) <= s && e <= ms(w.endAt)),
         'personel',
       );
     }

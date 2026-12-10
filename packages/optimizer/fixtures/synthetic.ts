@@ -11,12 +11,12 @@ import type { AvailabilitySlot, DemandRequest, OptimizerInput, OptimizerResource
 export const SYNTHETIC_SEED = 20261210;
 
 const RES: OptimizerResource[] = [
-  { id: 'pitch-01-field', facilityId: 'pitch-01', facilityKind: 'PITCH', mode: 'EXCLUSIVE', capacity: 22, priceGrossGrosze: 6000, durationMinutes: 60, bufferMinutes: 0, requiresStaff: false },
-  { id: 'pitch-02-field', facilityId: 'pitch-02', facilityKind: 'PITCH', mode: 'EXCLUSIVE', capacity: 22, priceGrossGrosze: 0, durationMinutes: 60, bufferMinutes: 0, requiresStaff: false },
-  { id: 'hall-01-main', facilityId: 'hall-01', facilityKind: 'HALL', mode: 'EXCLUSIVE', capacity: 30, priceGrossGrosze: 9000, durationMinutes: 60, bufferMinutes: 15, requiresStaff: false },
-  { id: 'hall-02-main', facilityId: 'hall-02', facilityKind: 'HALL', mode: 'EXCLUSIVE', capacity: 24, priceGrossGrosze: 7000, durationMinutes: 60, bufferMinutes: 15, requiresStaff: false },
-  { id: 'pool-01-lane-1', facilityId: 'pool-01', facilityKind: 'POOL', mode: 'CAPACITY', capacity: 6, priceGrossGrosze: 1500, durationMinutes: 60, bufferMinutes: 0, requiresStaff: true },
-  { id: 'pool-01-lane-2', facilityId: 'pool-01', facilityKind: 'POOL', mode: 'CAPACITY', capacity: 6, priceGrossGrosze: 1500, durationMinutes: 60, bufferMinutes: 0, requiresStaff: true },
+  { id: 'pitch-01-field', facilityId: 'pitch-01', facilityKind: 'PITCH', mode: 'EXCLUSIVE', sports: ['football'], capacity: 22, priceGrossGrosze: 6000, durationMinutes: 60, bufferMinutes: 0, requiresStaff: false },
+  { id: 'pitch-02-field', facilityId: 'pitch-02', facilityKind: 'PITCH', mode: 'EXCLUSIVE', sports: ['football'], capacity: 22, priceGrossGrosze: 0, durationMinutes: 60, bufferMinutes: 0, requiresStaff: false },
+  { id: 'hall-01-main', facilityId: 'hall-01', facilityKind: 'HALL', mode: 'EXCLUSIVE', sports: ['volleyball', 'basketball', 'futsal', 'badminton'], capacity: 30, priceGrossGrosze: 9000, durationMinutes: 60, bufferMinutes: 15, requiresStaff: false },
+  { id: 'hall-02-main', facilityId: 'hall-02', facilityKind: 'HALL', mode: 'EXCLUSIVE', sports: ['volleyball', 'basketball', 'futsal', 'badminton'], capacity: 24, priceGrossGrosze: 7000, durationMinutes: 60, bufferMinutes: 15, requiresStaff: false },
+  { id: 'pool-01-lane-1', facilityId: 'pool-01', facilityKind: 'POOL', mode: 'CAPACITY', sports: ['swimming'], capacity: 6, priceGrossGrosze: 1500, durationMinutes: 60, bufferMinutes: 0, requiresStaff: true },
+  { id: 'pool-01-lane-2', facilityId: 'pool-01', facilityKind: 'POOL', mode: 'CAPACITY', sports: ['swimming'], capacity: 6, priceGrossGrosze: 1500, durationMinutes: 60, bufferMinutes: 0, requiresStaff: true },
 ];
 
 interface Group { id: string; sport: string; size: [number, number]; home: string; slackMin: number; budget?: number }
