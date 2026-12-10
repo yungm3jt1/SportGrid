@@ -23,3 +23,4 @@ lib/contracts/fixtures/*.full.json
 # stan symulatora urządzeń (deduplikacja komend)
 .sim-state/
 .next-build/
+.next-e2e/
