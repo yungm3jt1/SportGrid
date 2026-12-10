@@ -1,0 +1,380 @@
+// SPORTGRID — schemat bazy (kontrakt v0.2). Właściciel: Agent 2 (feat/core).
+// Wszystkie znaczniki czasu w UTC. Ceny w groszach (Int). ID jako string.
+// Dane w bazie demo są SYNTETYCZNE (prisma/seed.ts) — nie są danymi MOSiR.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  RESIDENT
+  SCHOOL
+  OPERATOR
+  MUNICIPAL
+}
+
+enum FacilityKind {
+  PITCH
+  HALL
+  POOL
+}
+
+enum FacilityStatus {
+  ACTIVE
+  MAINTENANCE
+  DISABLED
+}
+
+enum BookingMode {
+  INSTANT // mieszkańcy i grupy rezerwują sami
+  GROUPS_ONLY // tylko zarejestrowane grupy (np. basen z instruktorem)
+}
+
+enum ResourceMode {
+  EXCLUSIVE
+  CAPACITY
+}
+
+enum BlockType {
+  SCHOOL
+  OPERATOR
+  MAINTENANCE
+}
+
+enum BookingStatus {
+  HOLD
+  CONFIRMED
+  CANCELLED
+  EXPIRED
+  COMPLETED
+}
+
+enum PaymentStatus {
+  SUCCEEDED
+  FAILED
+  REFUNDED
+}
+
+enum DeviceKind {
+  LOCK
+  GATE
+  TURNSTILE
+  LIGHT
+  SENSOR
+}
+
+enum DeviceAdapter {
+  HTTP_POLL // prawdziwe urządzenie lub symulator Agenta 3 (device API + token)
+  VIRTUAL // wbudowany mock adapter backendu — demo działa bez sprzętu
+}
+
+enum DoorState {
+  OPEN
+  CLOSED
+  UNKNOWN
+}
+
+enum CommandStatus {
+  PENDING
+  ACKED
+  FAILED
+  EXPIRED
+}
+
+enum Severity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum DemandStatus {
+  OPEN
+  FULFILLED
+  UNFULFILLED
+  WITHDRAWN
+}
+
+enum CountDirection {
+  IN
+  OUT
+}
+
+model School {
+  id           String     @id
+  name         String
+  shortName    String
+  district     String
+  addressLabel String
+  /// Reguły pracy szkoły (godziny lekcyjne, weekendy, wymagania) — patrz seed
+  rules        Json
+  users        User[]
+  facilities   Facility[]
+}
+
+model User {
+  id          String   @id
+  role        Role
+  displayName String
+  email       String   @unique
+  schoolId    String?
+  school      School?  @relation(fields: [schoolId], references: [id])
+  groupId     String?
+  group       SportsGroup? @relation("GroupMembers", fields: [groupId], references: [id])
+  createdAt   DateTime @default(now())
+
+  sessions       Session[]
+  bookings       Booking[]
+  ledGroups      SportsGroup[]   @relation("GroupLeader")
+  demandRequests DemandRequest[]
+  commands       AccessCommand[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model SportsGroup {
+  id             String          @id
+  name           String
+  sport          String
+  size           Int
+  leaderId       String
+  leader         User            @relation("GroupLeader", fields: [leaderId], references: [id])
+  members        User[]          @relation("GroupMembers")
+  bookings       Booking[]
+  demandRequests DemandRequest[]
+}
+
+model Facility {
+  id             String         @id
+  schoolId       String
+  school         School         @relation(fields: [schoolId], references: [id])
+  name           String
+  kind           FacilityKind
+  status         FacilityStatus @default(ACTIVE)
+  statusReason   String?
+  addressLabel   String
+  lat            Float?
+  lng            Float?
+  timezone       String         @default("Europe/Warsaw")
+  maxPeople      Int
+  requiresStaff  Boolean        @default(false)
+  bufferMinutes  Int            @default(0)
+  bookingMode    BookingMode    @default(INSTANT)
+  /// Dostępność (np. podjazd, winda, szatnia dla OzN) — informacyjne
+  accessibility  Json
+  resources      Resource[]
+  zones          Zone[]
+  devices        Device[]
+  events         Event[]
+}
+
+model Zone {
+  id         String   @id
+  facilityId String
+  facility   Facility @relation(fields: [facilityId], references: [id])
+  name       String
+  devices    Device[]
+}
+
+model Resource {
+  id               String          @id
+  facilityId       String
+  facility         Facility        @relation(fields: [facilityId], references: [id])
+  name             String
+  mode             ResourceMode
+  capacity         Int
+  /// EXCLUSIVE: cena za slot; CAPACITY: cena za osobę
+  priceGrossGrosze Int
+  durationMinutes  Int
+  requiredZoneIds  String[]
+  sports           String[]
+  blocks           ScheduleBlock[]
+  bookings         Booking[]
+}
+
+model ScheduleBlock {
+  id          String    @id @default(cuid())
+  resourceId  String
+  resource    Resource  @relation(fields: [resourceId], references: [id])
+  startAt     DateTime
+  endAt       DateTime
+  type        BlockType
+  reason      String
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  @@index([resourceId, startAt, endAt])
+}
+
+model Booking {
+  id            String        @id @default(cuid())
+  userId        String
+  user          User          @relation(fields: [userId], references: [id])
+  groupId       String?
+  group         SportsGroup?  @relation(fields: [groupId], references: [id])
+  resourceId    String
+  resource      Resource      @relation(fields: [resourceId], references: [id])
+  startAt       DateTime
+  endAt         DateTime
+  partySize     Int
+  amountGrosze  Int
+  status        BookingStatus
+  holdExpiresAt DateTime?
+  cancelReason  String?
+  cancelledAt   DateTime?
+  createdAt     DateTime      @default(now())
+
+  payments Payment[]
+  grant    AccessGrant?
+
+  @@index([resourceId, startAt, endAt])
+  @@index([userId, startAt])
+  @@index([status, holdExpiresAt])
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  bookingId      String
+  booking        Booking       @relation(fields: [bookingId], references: [id])
+  idempotencyKey String
+  /// wynik żądania mock (SUCCESS/FAILURE) — do weryfikacji powtórzeń z tym samym kluczem
+  requestedResult String
+  status         PaymentStatus
+  amountGrosze   Int
+  provider       String        @default("MOCK")
+  createdAt      DateTime      @default(now())
+  refundedAt     DateTime?
+
+  @@unique([bookingId, idempotencyKey])
+}
+
+model AccessGrant {
+  id                String          @id @default(cuid())
+  bookingId         String          @unique
+  booking           Booking         @relation(fields: [bookingId], references: [id])
+  authorizedZoneIds String[]
+  validFrom         DateTime
+  validUntil        DateTime
+  revokedAt         DateTime?
+  /// HMAC-SHA256(TICKET_HMAC_SECRET, code) — do weryfikacji
+  codeHash          String          @unique
+  /// AES-256-GCM(code) — aby właściciel mógł ponownie zobaczyć bilet; nigdy nie logowany
+  codeCiphertext    String
+  createdAt         DateTime        @default(now())
+  commands          AccessCommand[]
+}
+
+model Device {
+  id              String        @id
+  facilityId      String
+  facility        Facility      @relation(fields: [facilityId], references: [id])
+  zoneId          String
+  zone            Zone          @relation(fields: [zoneId], references: [id])
+  name            String
+  kind            DeviceKind
+  adapter         DeviceAdapter
+  /// sha256(token urządzenia); null = brak tokenu (urządzenie VIRTUAL)
+  tokenHash       String?       @unique
+  /// VIRTUAL: wymuszona awaria (offline) do scenariusza D
+  simulatedFault  String?
+  lastSeenAt      DateTime?
+  batteryPercent  Int?
+  firmwareVersion String?
+  /// stan z czujnika drzwi (heartbeat/ACK) — oddzielny od ACK impulsu
+  doorState       DoorState     @default(UNKNOWN)
+  capabilities    String[]
+  commands        AccessCommand[]
+  events          Event[]
+  countEvents     CountEvent[]
+}
+
+model AccessCommand {
+  id              String        @id @default(cuid())
+  deviceId        String
+  device          Device        @relation(fields: [deviceId], references: [id])
+  grantId         String
+  grant           AccessGrant   @relation(fields: [grantId], references: [id])
+  userId          String
+  user            User          @relation(fields: [userId], references: [id])
+  requestId       String
+  type            String        @default("UNLOCK")
+  status          CommandStatus
+  expiresAt       DateTime
+  createdAt       DateTime      @default(now())
+  deliveredAt     DateTime?
+  ackAt           DateTime?
+  reason          String?
+  /// stan czujnika zgłoszony przy ACK (jeśli urządzenie ma czujnik)
+  reportedDoorState DoorState?
+
+  @@unique([userId, requestId])
+  @@index([deviceId, status, createdAt])
+}
+
+model Event {
+  id         String   @id @default(cuid())
+  facilityId String
+  facility   Facility @relation(fields: [facilityId], references: [id])
+  type       String
+  severity   Severity
+  timestamp  DateTime
+  actorId    String?
+  bookingId  String?
+  deviceId   String?
+  device     Device?  @relation(fields: [deviceId], references: [id])
+  message    String
+  metadata   Json
+
+  @@index([timestamp])
+  @@index([facilityId, timestamp])
+}
+
+model DemandRequest {
+  id                   String       @id
+  userId               String?
+  user                 User?        @relation(fields: [userId], references: [id])
+  groupId              String?
+  group                SportsGroup? @relation(fields: [groupId], references: [id])
+  requestedSport       String
+  earliestStart        DateTime
+  latestEnd            DateTime
+  durationMinutes      Int
+  partySize            Int
+  preferredFacilityIds String[]
+  maxPriceGrosze       Int?
+  flexibilityMinutes   Int
+  status               DemandStatus @default(OPEN)
+  unfulfilledReason    String?
+  createdAt            DateTime
+
+  @@index([status, earliestStart])
+}
+
+model CountEvent {
+  eventId    String         @id
+  deviceId   String
+  device     Device         @relation(fields: [deviceId], references: [id])
+  observedAt DateTime
+  direction  CountDirection
+  confidence Float
+  receivedAt DateTime       @default(now())
+}
+
+model SeedInfo {
+  id         Int      @id @default(1)
+  seed       Int
+  anchorDate String
+  generatedAt DateTime
+  summary    Json
+}
