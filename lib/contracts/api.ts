@@ -20,7 +20,7 @@ import type {
   CommandStatus,
   DoorState,
 } from "./domain";
-import { SPORTS } from "./domain";
+import { SPORT_CODE_PATTERN } from "./domain";
 
 // ---------- Błędy ----------
 
@@ -58,7 +58,7 @@ const id = z.string().min(1).max(100);
 export const DemoLoginBody = z.object({ userId: id });
 
 export const FacilitiesQuery = z.object({
-  kind: z.enum(["PITCH", "HALL", "POOL"]).optional(),
+  kind: z.enum(["PITCH", "HALL", "POOL", "OTHER"]).optional(),
   schoolId: id.optional(),
 });
 
@@ -142,7 +142,7 @@ export const EventsQuery = z.object({
 
 export const DemandRequestInput = z.object({
   id: id,
-  requestedSport: z.enum(SPORTS),
+  requestedSport: z.string().regex(SPORT_CODE_PATTERN),
   earliestStart: isoUtc,
   latestEnd: isoUtc,
   durationMinutes: z.number().int().min(15).max(480),
@@ -259,4 +259,124 @@ export interface ReportSummaryResponse {
     deviceIncidents: number;
   };
   byFacilityDay: FacilityDaySummary[];
+}
+
+// ---------- [v0.3] Konfiguracja obiektów (tylko OPERATOR) ----------
+// Pozwala dodać nowy obiekt sportowy bez zmian w kodzie: szkoła → obiekt + strefy → zasoby → godziny → urządzenia.
+
+const slugId = z.string().regex(/^[a-z0-9][a-z0-9-]{2,39}$/, "ID: małe litery, cyfry i '-', 3–40 znaków");
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Godzina w formacie HH:MM");
+const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data w formacie YYYY-MM-DD");
+
+export const CreateSchoolBody = z.object({
+  id: slugId.optional(),
+  name: z.string().min(3).max(200),
+  shortName: z.string().min(2).max(40),
+  district: z.string().min(2).max(120),
+  addressLabel: z.string().min(3).max(200),
+  rules: z.object({
+    weekdayFrom: hhmm,
+    weekdayTo: hhmm,
+    weekendFrom: hhmm.nullable(),
+    weekendTo: hhmm.nullable(),
+    minNoticeHours: z.number().min(0).max(168),
+    closedDuringHolidays: z.boolean(),
+    notes: z.string().max(500).default(""),
+  }),
+});
+
+export const ZoneInput = z.object({ id: slugId.optional(), name: z.string().min(2).max(120) });
+
+export const CreateFacilityBody = z.object({
+  id: slugId.optional(),
+  schoolId: slugId,
+  name: z.string().min(3).max(200),
+  kind: z.enum(["PITCH", "HALL", "POOL", "OTHER"]),
+  addressLabel: z.string().min(3).max(200),
+  coordinates: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).nullable().optional(),
+  rules: z.object({
+    maxPeople: z.number().int().min(1).max(500),
+    /** nadzór (np. ratownik/instruktor): sloty tylko w oknach z personelem — okna godzin = dyżur */
+    requiresStaff: z.boolean().default(false),
+    bufferMinutes: z.number().int().min(0).max(120).default(0),
+    bookingMode: z.enum(["INSTANT", "GROUPS_ONLY"]).default("INSTANT"),
+  }),
+  accessibility: z.record(z.string(), z.union([z.boolean(), z.string().max(300)])).default({}),
+  zones: z.array(ZoneInput).min(1).max(20),
+  /** nowy obiekt startuje jako DISABLED, dopóki operator nie skonfiguruje zasobów i godzin (PATCH status) */
+  status: z.enum(["ACTIVE", "MAINTENANCE", "DISABLED"]).default("DISABLED"),
+});
+
+export const UpdateFacilityBody = z
+  .object({
+    name: z.string().min(3).max(200),
+    status: z.enum(["ACTIVE", "MAINTENANCE", "DISABLED"]),
+    statusReason: z.string().max(300).nullable(),
+    rules: z
+      .object({
+        maxPeople: z.number().int().min(1).max(500),
+        requiresStaff: z.boolean(),
+        bufferMinutes: z.number().int().min(0).max(120),
+        bookingMode: z.enum(["INSTANT", "GROUPS_ONLY"]),
+      })
+      .partial(),
+  })
+  .partial();
+
+export const CreateZonesBody = z.object({ zones: z.array(ZoneInput).min(1).max(20) });
+
+export const CreateResourceBody = z.object({
+  id: slugId.optional(),
+  name: z.string().min(2).max(120),
+  /** EXCLUSIVE = cały zasób dla jednej rezerwacji; CAPACITY = wiele rezerwacji do limitu osób */
+  mode: z.enum(["EXCLUSIVE", "CAPACITY"]),
+  capacity: z.number().int().min(1).max(500),
+  /** EXCLUSIVE: za slot; CAPACITY: za osobę. 0 = bezpłatne */
+  priceGrossGrosze: z.number().int().min(0).max(10_000_000),
+  /** długość slotu */
+  durationMinutes: z.number().int().min(15).max(240),
+  requiredZoneIds: z.array(slugId.or(z.string().regex(/^[a-z0-9-]{3,60}$/))).min(1).max(10),
+  sports: z.array(z.string().regex(SPORT_CODE_PATTERN)).min(1).max(20),
+});
+
+export const OpeningHoursBody = z.object({
+  /** domyślnie wszystkie zasoby obiektu */
+  resourceIds: z.array(z.string().min(1).max(100)).max(50).optional(),
+  from: ymd,
+  /** włącznie; maksymalnie 92 dni */
+  to: ymd,
+  weekly: z
+    .array(
+      z.object({
+        /** 1 = poniedziałek … 7 = niedziela */
+        weekdays: z.array(z.number().int().min(1).max(7)).min(1).max(7),
+        from: hhmm,
+        to: hhmm,
+      }),
+    )
+    .min(1)
+    .max(14),
+  reason: z.string().min(1).max(200).default("Okno MOSiR (konfiguracja operatora)"),
+});
+
+export const CreateDeviceBody = z.object({
+  id: z.string().regex(/^dev-[a-z0-9-]{3,56}$/).optional(),
+  zoneId: z.string().min(1).max(100),
+  name: z.string().min(2).max(120),
+  kind: z.enum(["LOCK", "GATE", "TURNSTILE", "LIGHT", "SENSOR"]),
+  /** VIRTUAL = wbudowany mock; HTTP_POLL = symulator/ESP32 z tokenem (zwracanym JEDNORAZOWO) */
+  adapter: z.enum(["VIRTUAL", "HTTP_POLL"]),
+  capabilities: z.array(z.enum(["UNLOCK", "DOOR_SENSOR", "COUNT", "LIGHT"])).min(1).max(4),
+});
+
+/** Odpowiedź utworzenia/rotacji tokenu urządzenia HTTP_POLL — token pokazywany tylko raz, w bazie wyłącznie hash */
+export interface DeviceProvisionResponse {
+  device: import("./domain").Device;
+  deviceToken?: string;
+}
+
+export interface OpeningHoursResponse {
+  created: number;
+  skippedExisting: number;
+  resourceIds: string[];
 }

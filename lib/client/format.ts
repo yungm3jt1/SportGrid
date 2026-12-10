@@ -105,7 +105,8 @@ export function formatDuration(minutes: number): string {
   return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`;
 }
 
-export const FACILITY_KIND_LABEL = { PITCH: "Orlik", HALL: "Sala gimnastyczna", POOL: "Basen" } as const;
+// OTHER: obiekt skonfigurowany przez operatora (kontrakt v0.3, dodane przez Agenta 2 przy integracji)
+export const FACILITY_KIND_LABEL = { PITCH: "Orlik", HALL: "Sala gimnastyczna", POOL: "Basen", OTHER: "Obiekt sportowy" } as const;
 
 export const SPORT_LABEL: Record<string, string> = {
   FOOTBALL: "Piłka nożna",

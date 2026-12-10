@@ -1,0 +1,281 @@
+/**
+ * [v0.3] Konfiguracja obiektów przez operatora — nowy obiekt sportowy bez zmian w kodzie.
+ * Kolejność: szkoła → obiekt + strefy → zasoby (tryb, slot, pojemność, cena, sporty) → godziny (okna MOSiR)
+ * → urządzenia → PATCH status=ACTIVE. Wszystko tylko dla roli OPERATOR, z audytem w Event.
+ *
+ * Reużywa istniejącego modelu (Facility/Zone/Resource/ScheduleBlock OPERATOR/Device) — dostępność,
+ * hold, bilety i otwieranie działają dla nowego obiektu tą samą ścieżką co dla obiektów z seeda.
+ * Nadzór (ratownik/instruktor): facility.requiresStaff — okna godzin są oknami dyżuru personelu.
+ */
+import type { Prisma, User } from "@prisma/client";
+import type * as C from "@/lib/contracts/domain";
+import type { DeviceProvisionResponse, OpeningHoursResponse } from "@/lib/contracts/api";
+import { prisma } from "../db";
+import { AppError, err } from "../errors";
+import { newToken, sha256Hex } from "../crypto";
+import { addDays, warsawToUtc, weekday } from "../time";
+import { toDevice, toFacility, toResource, toSchool } from "../mappers";
+import { logEvent } from "./events";
+
+const PL: Record<string, string> = { ą: "a", ć: "c", ę: "e", ł: "l", ń: "n", ó: "o", ś: "s", ź: "z", ż: "z" };
+export function slugify(s: string, max = 40): string {
+  return s
+    .toLowerCase()
+    .replace(/[ąćęłńóśźż]/g, (c) => PL[c] ?? c)
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, max)
+    .replace(/-+$/g, "");
+}
+
+function requireOperator(user: User) {
+  if (user.role !== "OPERATOR") throw err.forbidden("Konfiguracja obiektów wymaga roli operatora");
+}
+
+async function ensureFree(kind: string, exists: Promise<unknown | null>, id: string) {
+  if (await exists) throw new AppError("INVALID_STATE", `${kind} o ID „${id}” już istnieje`, { id });
+}
+
+async function loadFacility(id: string) {
+  const f = await prisma.facility.findUnique({ where: { id }, include: { resources: true, zones: true } });
+  if (!f) throw err.notFound("Obiekt");
+  return f;
+}
+
+export async function createSchool(user: User, input: { id?: string; name: string; shortName: string; district: string; addressLabel: string; rules: C.SchoolRules }, at: Date): Promise<C.School> {
+  requireOperator(user);
+  const id = input.id ?? `school-${slugify(input.shortName, 30)}`;
+  await ensureFree("Szkoła", prisma.school.findUnique({ where: { id } }), id);
+  const s = await prisma.school.create({
+    data: { id, name: input.name, shortName: input.shortName, district: input.district, addressLabel: input.addressLabel, rules: input.rules as unknown as Prisma.InputJsonValue },
+  });
+  void at;
+  return toSchool(s);
+}
+
+export async function createFacility(
+  user: User,
+  input: {
+    id?: string;
+    schoolId: string;
+    name: string;
+    kind: C.FacilityKind;
+    addressLabel: string;
+    coordinates?: { lat: number; lng: number } | null;
+    rules: { maxPeople: number; requiresStaff: boolean; bufferMinutes: number; bookingMode: C.BookingMode };
+    accessibility: Record<string, boolean | string>;
+    zones: { id?: string; name: string }[];
+    status: C.FacilityStatus;
+  },
+  at: Date,
+): Promise<C.Facility> {
+  requireOperator(user);
+  const school = await prisma.school.findUnique({ where: { id: input.schoolId } });
+  if (!school) throw err.notFound("Szkoła");
+  const id = input.id ?? slugify(input.name);
+  if (id.length < 3) throw err.validation("Nie można utworzyć ID z nazwy — podaj id");
+  await ensureFree("Obiekt", prisma.facility.findUnique({ where: { id } }), id);
+  const zones = zoneRows(id, input.zones);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.facility.create({
+      data: {
+        id,
+        schoolId: school.id,
+        name: input.name,
+        kind: input.kind,
+        status: input.status,
+        statusReason: input.status === "DISABLED" ? "Konfiguracja w toku" : null,
+        addressLabel: input.addressLabel,
+        lat: input.coordinates?.lat ?? null,
+        lng: input.coordinates?.lng ?? null,
+        maxPeople: input.rules.maxPeople,
+        requiresStaff: input.rules.requiresStaff,
+        bufferMinutes: input.rules.bufferMinutes,
+        bookingMode: input.rules.bookingMode,
+        accessibility: input.accessibility as Prisma.InputJsonValue,
+        createdAt: at,
+      },
+    });
+    await tx.zone.createMany({ data: zones.map((z) => ({ ...z, facilityId: id })) });
+    await logEvent(tx, { facilityId: id, type: "FACILITY_CREATED", timestamp: at, actorId: user.id, message: `Utworzono obiekt „${input.name}” (konfiguracja operatora)`, metadata: { kind: input.kind, zones: zones.map((z) => z.id) } });
+  });
+  return toFacility(await loadFacility(id));
+}
+
+function zoneRows(facilityId: string, zones: { id?: string; name: string }[]) {
+  const rows = zones.map((z) => ({ id: z.id ?? `${facilityId}-z-${slugify(z.name, 20)}`, name: z.name }));
+  const dup = rows.find((r, i) => rows.findIndex((x) => x.id === r.id) !== i);
+  if (dup) throw err.validation(`Zduplikowane ID strefy: ${dup.id}`);
+  return rows;
+}
+
+export async function addZones(user: User, facilityId: string, zones: { id?: string; name: string }[], at: Date): Promise<C.Facility> {
+  requireOperator(user);
+  await loadFacility(facilityId);
+  const rows = zoneRows(facilityId, zones);
+  const taken = await prisma.zone.findMany({ where: { id: { in: rows.map((r) => r.id) } }, select: { id: true } });
+  if (taken.length) throw new AppError("INVALID_STATE", "Strefa o tym ID już istnieje", { ids: taken.map((t) => t.id) });
+  await prisma.zone.createMany({ data: rows.map((z) => ({ ...z, facilityId })) });
+  await logEvent(prisma, { facilityId, type: "FACILITY_ZONES_ADDED", timestamp: at, actorId: user.id, message: `Dodano strefy: ${rows.map((r) => r.name).join(", ")}`, metadata: { zones: rows.map((r) => r.id) } });
+  return toFacility(await loadFacility(facilityId));
+}
+
+export async function updateFacility(
+  user: User,
+  facilityId: string,
+  input: { name?: string; status?: C.FacilityStatus; statusReason?: string | null; rules?: Partial<{ maxPeople: number; requiresStaff: boolean; bufferMinutes: number; bookingMode: C.BookingMode }> },
+  at: Date,
+): Promise<C.Facility> {
+  requireOperator(user);
+  const f = await loadFacility(facilityId);
+  if (input.status === "ACTIVE") {
+    // aktywacja tylko kompletnego obiektu — inaczej mieszkańcy zobaczyliby obiekt bez terminów
+    if (f.resources.length === 0) throw new AppError("INVALID_STATE", "Nie można aktywować obiektu bez zasobów");
+    const windows = await prisma.scheduleBlock.count({ where: { resource: { facilityId }, type: "OPERATOR" } });
+    if (windows === 0) throw new AppError("INVALID_STATE", "Nie można aktywować obiektu bez godzin udostępnienia");
+  }
+  if (input.rules?.maxPeople !== undefined && f.resources.some((r) => r.capacity > input.rules!.maxPeople!)) {
+    throw err.validation("maxPeople mniejsze niż pojemność istniejącego zasobu");
+  }
+  await prisma.facility.update({
+    where: { id: facilityId },
+    data: {
+      ...(input.name ? { name: input.name } : {}),
+      ...(input.status ? { status: input.status, statusReason: input.statusReason ?? null } : input.statusReason !== undefined ? { statusReason: input.statusReason } : {}),
+      ...(input.rules ?? {}),
+    },
+  });
+  await logEvent(prisma, { facilityId, type: "FACILITY_UPDATED", severity: input.status && input.status !== "ACTIVE" ? "WARNING" : "INFO", timestamp: at, actorId: user.id, message: `Zmieniono konfigurację obiektu${input.status ? ` (status: ${input.status})` : ""}`, metadata: { changes: input as Record<string, unknown> } });
+  return toFacility(await loadFacility(facilityId));
+}
+
+export async function createResource(
+  user: User,
+  facilityId: string,
+  input: { id?: string; name: string; mode: C.ResourceMode; capacity: number; priceGrossGrosze: number; durationMinutes: number; requiredZoneIds: string[]; sports: string[] },
+  at: Date,
+): Promise<C.Resource> {
+  requireOperator(user);
+  const f = await loadFacility(facilityId);
+  const zoneIds = new Set(f.zones.map((z) => z.id));
+  const foreign = input.requiredZoneIds.filter((z) => !zoneIds.has(z));
+  if (foreign.length) throw err.validation(`Strefy spoza obiektu: ${foreign.join(", ")}`);
+  if (input.capacity > f.maxPeople) throw err.validation(`Pojemność zasobu (${input.capacity}) przekracza limit obiektu (${f.maxPeople})`);
+  const id = input.id ?? `${facilityId}-${slugify(input.name, 20)}`;
+  await ensureFree("Zasób", prisma.resource.findUnique({ where: { id } }), id);
+  const r = await prisma.resource.create({
+    data: {
+      id,
+      facilityId,
+      name: input.name,
+      mode: input.mode,
+      capacity: input.capacity,
+      priceGrossGrosze: input.priceGrossGrosze,
+      durationMinutes: input.durationMinutes,
+      requiredZoneIds: input.requiredZoneIds,
+      sports: [...new Set(input.sports)],
+      createdAt: at,
+    },
+  });
+  await logEvent(prisma, { facilityId, type: "RESOURCE_CREATED", timestamp: at, actorId: user.id, message: `Dodano zasób „${input.name}” (${input.mode}, slot ${input.durationMinutes} min, ${input.capacity} os.)`, metadata: { resourceId: id } });
+  return toResource(r);
+}
+
+const MAX_OPENING_DAYS = 92;
+
+/** Materializuje tygodniowe godziny udostępnienia jako okna OPERATOR (czas lokalny Europe/Warsaw, DST obsłużony). */
+export async function setOpeningHours(
+  user: User,
+  facilityId: string,
+  input: { resourceIds?: string[]; from: string; to: string; weekly: { weekdays: number[]; from: string; to: string }[]; reason: string },
+  at: Date,
+): Promise<OpeningHoursResponse> {
+  requireOperator(user);
+  const f = await loadFacility(facilityId);
+  const all = new Set(f.resources.map((r) => r.id));
+  const resourceIds = input.resourceIds ?? [...all];
+  if (!resourceIds.length) throw new AppError("INVALID_STATE", "Obiekt nie ma zasobów — najpierw dodaj zasób");
+  const foreign = resourceIds.filter((id) => !all.has(id));
+  if (foreign.length) throw err.validation(`Zasoby spoza obiektu: ${foreign.join(", ")}`);
+  if (input.to < input.from) throw err.validation("'to' przed 'from'");
+  const days = Math.round((Date.parse(input.to) - Date.parse(input.from)) / 86_400_000) + 1;
+  if (days > MAX_OPENING_DAYS) throw err.validation(`Maksymalnie ${MAX_OPENING_DAYS} dni na jedno wywołanie`);
+  for (const w of input.weekly) if (w.to <= w.from) throw err.validation(`Okno ${w.from}–${w.to}: koniec musi być po początku`);
+
+  const wanted: { resourceId: string; startAt: Date; endAt: Date }[] = [];
+  for (let i = 0; i < days; i++) {
+    const date = addDays(input.from, i);
+    const wd = weekday(date) === 0 ? 7 : weekday(date);
+    for (const w of input.weekly) {
+      if (!w.weekdays.includes(wd)) continue;
+      for (const resourceId of resourceIds) wanted.push({ resourceId, startAt: warsawToUtc(date, w.from), endAt: warsawToUtc(date, w.to) });
+    }
+  }
+  // spójność: okna jednego zasobu nie mogą się nakładać (siatka slotów liczona od początku okna)
+  for (const a of wanted) {
+    const clash = wanted.find((b) => b !== a && b.resourceId === a.resourceId && a.startAt < b.endAt && b.startAt < a.endAt);
+    if (clash) throw err.validation(`Nakładające się okna w konfiguracji (${a.startAt.toISOString()})`);
+  }
+  const existing = await prisma.scheduleBlock.findMany({
+    where: { resourceId: { in: resourceIds }, type: "OPERATOR", startAt: { lt: warsawToUtc(addDays(input.to, 1), "00:00") }, endAt: { gt: warsawToUtc(input.from, "00:00") } },
+  });
+  const same = (a: { resourceId: string; startAt: Date; endAt: Date }, b: typeof a) => a.resourceId === b.resourceId && a.startAt.getTime() === b.startAt.getTime() && a.endAt.getTime() === b.endAt.getTime();
+  const toCreate = wanted.filter((w) => !existing.some((e) => same(e, w)));
+  const overlapping = toCreate.filter((w) => existing.some((e) => e.resourceId === w.resourceId && w.startAt < e.endAt && e.startAt < w.endAt));
+  if (overlapping.length) {
+    throw new AppError("SCHEDULE_CONFLICT", "Nowe okna nakładają się na istniejące okna MOSiR — usuń lub zmień istniejące", { count: overlapping.length });
+  }
+  await prisma.scheduleBlock.createMany({
+    data: toCreate.map((w) => ({ ...w, type: "OPERATOR" as const, reason: input.reason, createdById: user.id, createdAt: at })),
+  });
+  await logEvent(prisma, { facilityId, type: "OPENING_HOURS_SET", timestamp: at, actorId: user.id, message: `Ustawiono godziny udostępnienia ${input.from} – ${input.to} (${toCreate.length} okien)`, metadata: { resourceIds, created: toCreate.length } });
+  return { created: toCreate.length, skippedExisting: wanted.length - toCreate.length, resourceIds };
+}
+
+const UNLOCK_KINDS = new Set(["LOCK", "GATE", "TURNSTILE"]);
+
+export async function createDevice(
+  user: User,
+  facilityId: string,
+  input: { id?: string; zoneId: string; name: string; kind: C.DeviceKind; adapter: "VIRTUAL" | "HTTP_POLL"; capabilities: string[] },
+  at: Date,
+): Promise<DeviceProvisionResponse> {
+  requireOperator(user);
+  const f = await loadFacility(facilityId);
+  if (!f.zones.some((z) => z.id === input.zoneId)) throw err.validation("Strefa nie należy do obiektu");
+  if (input.capabilities.includes("UNLOCK") && !UNLOCK_KINDS.has(input.kind)) throw err.validation("UNLOCK tylko dla LOCK/GATE/TURNSTILE");
+  if (input.capabilities.includes("COUNT") && input.kind !== "SENSOR") throw err.validation("COUNT tylko dla SENSOR");
+  const id = input.id ?? `dev-${facilityId}-${slugify(input.name, 20)}`.slice(0, 60);
+  await ensureFree("Urządzenie", prisma.device.findUnique({ where: { id } }), id);
+  const token = input.adapter === "HTTP_POLL" ? newToken() : undefined;
+  const d = await prisma.device.create({
+    data: {
+      id,
+      facilityId,
+      zoneId: input.zoneId,
+      name: input.name,
+      kind: input.kind,
+      adapter: input.adapter,
+      tokenHash: token ? sha256Hex(token) : null,
+      lastSeenAt: input.adapter === "VIRTUAL" ? at : null,
+      doorState: input.capabilities.includes("DOOR_SENSOR") ? "CLOSED" : "UNKNOWN",
+      capabilities: [...new Set(input.capabilities)],
+      firmwareVersion: input.adapter === "VIRTUAL" ? "virtual-1.0" : null,
+    },
+  });
+  await logEvent(prisma, { facilityId, deviceId: id, type: "DEVICE_PROVISIONED", timestamp: at, actorId: user.id, message: `Dodano urządzenie „${input.name}” (${input.kind}, ${input.adapter})`, metadata: { zoneId: input.zoneId, adapter: input.adapter } });
+  // token tylko w tej odpowiedzi — nie jest logowany ani zapisywany jawnie
+  return { device: toDevice(d, at), ...(token ? { deviceToken: token } : {}) };
+}
+
+export async function rotateDeviceToken(user: User, deviceId: string, at: Date): Promise<DeviceProvisionResponse> {
+  requireOperator(user);
+  const d = await prisma.device.findUnique({ where: { id: deviceId } });
+  if (!d) throw err.notFound("Urządzenie");
+  if (d.adapter !== "HTTP_POLL") throw new AppError("INVALID_STATE", "Token dotyczy tylko urządzeń HTTP_POLL");
+  const token = newToken();
+  const updated = await prisma.device.update({ where: { id: deviceId }, data: { tokenHash: sha256Hex(token) } });
+  await logEvent(prisma, { facilityId: d.facilityId, deviceId, type: "DEVICE_TOKEN_ROTATED", severity: "WARNING", timestamp: at, actorId: user.id, message: "Wygenerowano nowy token urządzenia (poprzedni unieważniony)" });
+  return { device: toDevice(updated, at), deviceToken: token };
+}

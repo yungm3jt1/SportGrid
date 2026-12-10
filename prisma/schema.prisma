@@ -22,6 +22,7 @@ enum FacilityKind {
   PITCH
   HALL
   POOL
+  OTHER // obiekt skonfigurowany przez operatora (np. kort, ścianka) — v0.3
 }
 
 enum FacilityStatus {
@@ -173,6 +174,8 @@ model Facility {
   bookingMode    BookingMode    @default(INSTANT)
   /// Dostępność (np. podjazd, winda, szatnia dla OzN) — informacyjne
   accessibility  Json
+  /// v0.3: czas utworzenia (seed: data historyczna; konfiguracja: zegar serwera)
+  createdAt      DateTime       @default(now())
   resources      Resource[]
   zones          Zone[]
   devices        Device[]
@@ -199,6 +202,8 @@ model Resource {
   durationMinutes  Int
   requiredZoneIds  String[]
   sports           String[]
+  /// v0.3: czas utworzenia — benchmark „na chwilę zrzutu” pomija zasoby dodane później
+  createdAt        DateTime        @default(now())
   blocks           ScheduleBlock[]
   bookings         Booking[]
 }

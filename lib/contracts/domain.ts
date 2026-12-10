@@ -5,7 +5,8 @@
  */
 
 export type Role = "RESIDENT" | "SCHOOL" | "OPERATOR" | "MUNICIPAL";
-export type FacilityKind = "PITCH" | "HALL" | "POOL";
+/** OTHER [v0.3] — obiekt skonfigurowany przez operatora (np. kort, ścianka wspinaczkowa). */
+export type FacilityKind = "PITCH" | "HALL" | "POOL" | "OTHER";
 export type FacilityStatus = "ACTIVE" | "MAINTENANCE" | "DISABLED";
 export type BookingMode = "INSTANT" | "GROUPS_ONLY";
 export type ResourceMode = "EXCLUSIVE" | "CAPACITY";
@@ -27,7 +28,12 @@ export const SPORTS = [
   "FITNESS",
   "SWIMMING",
 ] as const;
-export type Sport = (typeof SPORTS)[number];
+/**
+ * Znane kody sportów (seed). [v0.3] Operator może skonfigurować nowy kod (wielkie litery, np. TENNIS),
+ * dlatego typ jest otwarty — UI powinien mieć etykietę zapasową (SPORT_LABEL[s] ?? s).
+ */
+export type Sport = (typeof SPORTS)[number] | (string & {});
+export const SPORT_CODE_PATTERN = /^[A-Z][A-Z0-9_]{1,29}$/;
 
 export interface User {
   id: string;
@@ -251,4 +257,8 @@ export interface DataSourceInfo {
   serverNow: string;
   /** REAL = zegar systemowy; DEMO_OFFSET = kontrolowany zegar demo (UI powinien to oznaczyć) */
   clockMode: "REAL" | "DEMO_OFFSET" | "TEST";
+  /** [v0.3] chwila zrzutu seeda (kotwica 08:00 Europe/Warsaw) — „teraz” zbioru danych */
+  snapshotAt?: string | null;
+  /** [v0.3] true = zegar serwera jest PRZED chwilą zrzutu: część historii wyglądałaby na przyszłość — ustaw DEMO_CLOCK_START */
+  clockBeforeSnapshot?: boolean;
 }
