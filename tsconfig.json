@@ -49,6 +49,7 @@
     "node_modules",
     "edge",
     ".next",
-    "packages"
+    "packages",
+    "e2e"
   ]
 }
