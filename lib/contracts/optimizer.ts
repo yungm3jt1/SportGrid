@@ -1,0 +1,58 @@
+/**
+ * Typy optymalizatora. Źródło prawdy wejścia/wyjścia algorytmu: packages/optimizer (Agent 3).
+ * Tutaj re-eksport + kształty odpowiedzi endpointów backendu.
+ *
+ * Gwarancja backendu: każde Assignment zwrócone przez /optimizer/recommend odpowiada DOKŁADNIE
+ * jednemu slotowi z /availability (startAt/endAt), więc można je bez zmian przekazać do POST /bookings/hold.
+ * Rekomendacje są read-only — zatwierdzenie zawsze przez hold (ponowna kontrola + blokada).
+ */
+export type {
+  OptimizerInput,
+  OptimizerResource,
+  OptimizerResult,
+  AvailabilitySlot,
+  StaffWindow,
+  Assignment as OptimizerAssignment,
+  Unassigned as OptimizerUnassigned,
+  Metrics as OptimizerMetrics,
+} from "@sportgrid/optimizer";
+export type { BenchmarkReport } from "@sportgrid/optimizer/benchmark";
+
+import type { OptimizerResult } from "@sportgrid/optimizer";
+import type { BenchmarkReport } from "@sportgrid/optimizer/benchmark";
+
+/** Wynik POST /optimizer/recommend (kontrakt v1 + addytywne pola). */
+export type RecommendResponse = OptimizerResult & {
+  /** [v0.2+] ile przydziałów algorytmu odrzucono, bo nie pokrywały się z jednym slotem rezerwacyjnym */
+  alignment: AlignmentStats;
+};
+
+export interface AlignmentStats {
+  rawAssigned: number;
+  bookableAssigned: number;
+  droppedNotOnGrid: number;
+  droppedSlotCollision: number;
+  droppedGroupsOnly: number;
+}
+
+/** [v0.2+] GET /optimizer/benchmark */
+export interface BenchmarkResponse {
+  dataSource: "SYNTHETIC_DEMO";
+  disclaimer: string;
+  params: {
+    seed: number | null;
+    anchorDate: string | null;
+    from: string;
+    to: string;
+    totalRequests: number;
+    totalSlots: number;
+    totalResources: number;
+  };
+  /**
+   * Raport packages/optimizer (runBenchmark): optymalizator per dzień vs FIFO, te same dane i ograniczenia.
+   * Uwaga: benchmark liczy przedziałowo (siatka 15 min algorytmu); wyrównanie do slotów rezerwacyjnych
+   * stosujemy tylko w /optimizer/recommend, skąd powstają rezerwacje.
+   */
+  report: BenchmarkReport;
+  runtimeMs: number;
+}
