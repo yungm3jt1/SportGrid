@@ -1,0 +1,105 @@
+import type { User } from "@prisma/client";
+import type * as C from "@/lib/contracts/domain";
+import { prisma } from "../db";
+import { clockMode } from "../clock";
+import { err } from "../errors";
+import { toDemand, toDevice, toEvent, toFacility, toGroup, toSchool } from "../mappers";
+
+export async function listFacilities(q: { kind?: C.FacilityKind; schoolId?: string }): Promise<C.Facility[]> {
+  const rows = await prisma.facility.findMany({
+    where: { ...(q.kind ? { kind: q.kind } : {}), ...(q.schoolId ? { schoolId: q.schoolId } : {}) },
+    include: { resources: true, zones: true },
+    orderBy: { id: "asc" },
+  });
+  return rows.map(toFacility);
+}
+
+export async function listSchools(): Promise<C.School[]> {
+  const rows = await prisma.school.findMany({ orderBy: { id: "asc" } });
+  return rows.map(toSchool);
+}
+
+/** Grupy: operator/szkoła/gmina widzą wszystkie (nazwy fikcyjne); mieszkaniec — tylko swoją. */
+export async function listGroups(user: User): Promise<C.SportsGroup[]> {
+  const where =
+    user.role === "RESIDENT" ? { OR: [{ leaderId: user.id }, { members: { some: { id: user.id } } }] } : {};
+  const rows = await prisma.sportsGroup.findMany({ where, orderBy: { id: "asc" } });
+  return rows.map(toGroup);
+}
+
+/** Operator: wszystkie; szkoła: urządzenia swoich obiektów (odczyt). Mieszkaniec: tylko urządzenia obiektu,
+ *  na który ma aktywny bilet (potrzebne do przycisku „Otwórz wejście”). */
+export async function listDevices(user: User, q: { facilityId?: string }, at: Date): Promise<C.Device[]> {
+  const where: Record<string, unknown> = {};
+  if (q.facilityId) where.facilityId = q.facilityId;
+  if (user.role === "SCHOOL") {
+    if (!user.schoolId) throw err.forbidden();
+    where.facility = { schoolId: user.schoolId };
+  } else if (user.role === "RESIDENT") {
+    const grants = await prisma.accessGrant.findMany({
+      where: { booking: { userId: user.id, status: "CONFIRMED" }, revokedAt: null, validUntil: { gt: at } },
+      include: { booking: { include: { resource: true } } },
+    });
+    const facilityIds = [...new Set(grants.map((g) => g.booking.resource.facilityId))];
+    const zoneIds = [...new Set(grants.flatMap((g) => g.authorizedZoneIds))];
+    where.AND = [{ facilityId: { in: facilityIds } }, { zoneId: { in: zoneIds } }, { capabilities: { has: "UNLOCK" } }];
+  } else if (user.role !== "OPERATOR") {
+    throw err.forbidden();
+  }
+  const rows = await prisma.device.findMany({ where, orderBy: { id: "asc" } });
+  return rows.map((d) => toDevice(d, at));
+}
+
+export async function listEvents(
+  user: User,
+  q: { facilityId?: string; since?: string; limit: number; severity?: C.Severity },
+): Promise<C.Event[]> {
+  const where: Record<string, unknown> = {};
+  if (q.facilityId) where.facilityId = q.facilityId;
+  if (q.since) where.timestamp = { gt: new Date(q.since) };
+  if (q.severity) where.severity = q.severity;
+  if (user.role === "SCHOOL") {
+    if (!user.schoolId) throw err.forbidden();
+    where.facility = { schoolId: user.schoolId };
+  } else if (user.role !== "OPERATOR") {
+    throw err.forbidden();
+  }
+  const rows = await prisma.event.findMany({
+    where,
+    orderBy: [{ timestamp: "desc" }, { id: "desc" }],
+    take: q.limit,
+  });
+  return rows.map(toEvent);
+}
+
+export async function listDemandRequests(q: {
+  status?: C.DemandStatus;
+  from?: string;
+  to?: string;
+  limit: number;
+}): Promise<C.DemandRequest[]> {
+  const where: Record<string, unknown> = {};
+  if (q.status) where.status = q.status;
+  if (q.from) where.latestEnd = { gt: new Date(q.from) };
+  if (q.to) where.earliestStart = { lt: new Date(q.to) };
+  const rows = await prisma.demandRequest.findMany({
+    where,
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    take: q.limit,
+  });
+  return rows.map(toDemand);
+}
+
+export async function dataSourceInfo(at: Date): Promise<C.DataSourceInfo> {
+  const info = await prisma.seedInfo.findUnique({ where: { id: 1 } });
+  return {
+    dataSource: "SYNTHETIC_DEMO",
+    disclaimer:
+      "Dane demonstracyjne, wygenerowane syntetycznie (stałe ziarno). Nie są to dane ani statystyki MOSiR Lublin ani żadnej szkoły.",
+    seed: info?.seed ?? null,
+    anchorDate: info?.anchorDate ?? null,
+    generatedAt: info?.generatedAt.toISOString() ?? null,
+    serverNow: at.toISOString(),
+    clockMode: clockMode(),
+  };
+}
