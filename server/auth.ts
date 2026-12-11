@@ -9,7 +9,7 @@ import type { Role } from "@/lib/contracts/domain";
 import { prisma } from "./db";
 import { now } from "./clock";
 import { config } from "./config";
-import { newToken, sha256Hex } from "./crypto";
+import { newToken, safeEqualHex, sha256Hex } from "./crypto";
 import { AppError, err } from "./errors";
 
 export const SESSION_COOKIE = "sg_session";
@@ -74,9 +74,13 @@ export function clearSessionCookieHeader(): string {
 export async function requireDevice(req: Request, deviceId: string): Promise<Device> {
   const token = bearer(req);
   if (!token) throw err.unauthenticated();
-  const device = await prisma.device.findUnique({ where: { tokenHash: sha256Hex(token) } });
-  if (!device) throw err.unauthenticated();
+  const hash = sha256Hex(token);
+  const device = await prisma.device.findUnique({ where: { tokenHash: hash } });
+  // porównanie w stałym czasie (obrona w głąb — lookup po indeksie i tak jest po hashu, nie po tokenie)
+  if (!device || !device.tokenHash || !safeEqualHex(hash, device.tokenHash)) throw err.unauthenticated();
   if (device.id !== deviceId) throw err.forbidden("Token urządzenia nie pasuje do deviceId");
+  // limit per urządzenie: ESP32 odpytuje co 1 s + heartbeat co 5 s (~72/min) — 600/min zostawia zapas na retry
+  rateLimit(`device:${device.id}`, 600, 60_000);
   return device;
 }
 

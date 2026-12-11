@@ -21,6 +21,8 @@ import type {
   DoorState,
 } from "./domain";
 import { SPORT_CODE_PATTERN } from "./domain";
+import { AckOutputReport, ESP32_PRESET, HeartbeatOutputReport, MAX_OUTPUTS_PER_DEVICE, OutputInputBody } from "./control";
+import type { ControlOutput, DeviceOutputCommandWire } from "./control";
 
 // ---------- Błędy ----------
 
@@ -123,6 +125,8 @@ export const AckBody = z.object({
   result: z.enum(["SUCCESS", "FAILURE"]),
   doorState: z.enum(["OPEN", "CLOSED", "UNKNOWN"]).optional(),
   reason: z.string().max(200).optional(),
+  /** [v0.4] ESP32: stan wyjścia GPIO po wykonaniu polecenia SET_OUTPUT/PULSE_SERVO (zgłoszony, nie zweryfikowany) */
+  output: AckOutputReport.optional(),
 });
 
 export const HeartbeatBody = z.object({
@@ -130,6 +134,15 @@ export const HeartbeatBody = z.object({
   // urządzenia mogą raportować ułamki (np. 86.99) — backend zaokrągla
   batteryPercent: z.number().min(0).max(100).optional(),
   firmwareVersion: z.string().max(50).optional(),
+  // [v0.4] ESP32 CONTROL — wszystkie pola opcjonalne, stare ciało nadal poprawne
+  protocolVersion: z.number().int().min(1).max(99).optional(),
+  configVersion: z.string().max(40).nullable().optional(),
+  configError: z.string().max(200).nullable().optional(),
+  uptimeS: z.number().int().min(0).optional(),
+  rssi: z.number().int().min(-150).max(0).optional(),
+  ip: z.string().max(64).optional(),
+  freeHeap: z.number().int().min(0).optional(),
+  outputs: z.array(HeartbeatOutputReport).max(MAX_OUTPUTS_PER_DEVICE).optional(),
 });
 
 export const EventsQuery = z.object({
@@ -209,11 +222,14 @@ export type CommandStatusResponse = {
 };
 export type DevicesResponse = { items: Device[] };
 export type NextCommandResponse = {
-  command: { id: string; type: "UNLOCK"; expiresAt: string } | null;
+  /** [v0.4] polecenia wyjść (SET_OUTPUT/PULSE_SERVO) tylko dla `?v=2` */
+  command: { id: string; type: "UNLOCK"; expiresAt: string } | DeviceOutputCommandWire | null;
   serverNow: string;
+  /** [v0.4] tylko `?v=2` — urządzenie pobiera /config, gdy różny od zastosowanego */
+  configVersion?: string;
 };
 export type AckResponse = { status: "ACKED" | "FAILED" };
-export type HeartbeatResponse = { serverNow: string };
+export type HeartbeatResponse = { serverNow: string; /** [v0.4] */ configVersion?: string };
 export type EventsResponse = { items: Event[] };
 export type CountEventResponse = { accepted: true };
 
@@ -367,12 +383,18 @@ export const CreateDeviceBody = z.object({
   /** VIRTUAL = wbudowany mock; HTTP_POLL = symulator/ESP32 z tokenem (zwracanym JEDNORAZOWO) */
   adapter: z.enum(["VIRTUAL", "HTTP_POLL"]),
   capabilities: z.array(z.enum(["UNLOCK", "DOOR_SENSOR", "COUNT", "LIGHT"])).min(1).max(4),
+  /** [v0.4] wyjścia ESP32 (GPIO) — tylko HTTP_POLL */
+  outputs: z.array(OutputInputBody).max(MAX_OUTPUTS_PER_DEVICE).optional(),
+  /** [v0.4] gdy brak `outputs`: LED GPIO 4 + serwo SG90 GPIO 18 */
+  preset: z.literal(ESP32_PRESET).optional(),
 });
 
 /** Odpowiedź utworzenia/rotacji tokenu urządzenia HTTP_POLL — token pokazywany tylko raz, w bazie wyłącznie hash */
 export interface DeviceProvisionResponse {
-  device: import("./domain").Device;
+  device: import("./domain").Device & { /** [v0.4] */ outputs?: ControlOutput[] };
   deviceToken?: string;
+  /** [v0.4] wyjścia urządzenia (GPIO) */
+  outputs?: ControlOutput[];
 }
 
 export interface OpeningHoursResponse {

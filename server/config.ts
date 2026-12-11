@@ -60,6 +60,18 @@ export const config = {
   get unlockCommandTtlMs(): number {
     return int("UNLOCK_COMMAND_TTL_MS", 15_000);
   },
+  /** [v0.4] TTL polecenia SET_OUTPUT (termin na ACK ESP32); offline => polecenie czeka i wygasa */
+  get outputCommandTtlMs(): number {
+    return int("OUTPUT_COMMAND_TTL_MS", 30_000);
+  },
+  /** [v0.4] TTL impulsu serwa zamka — krótki jak UNLOCK (bezpieczeństwo dostępu) */
+  get servoCommandTtlMs(): number {
+    return int("SERVO_COMMAND_TTL_MS", 15_000);
+  },
+  /** [v0.4] okres schedulera CONTROL (wygaszanie, automatyzacje, wykrywanie offline) */
+  get controlTickMs(): number {
+    return int("CONTROL_TICK_MS", 5_000);
+  },
   /** Ile ms po wydaniu komendy wirtualne urządzenie „wykonuje” impuls */
   get virtualDeviceLatencyMs(): number {
     return int("VIRTUAL_DEVICE_LATENCY_MS", 1_200);

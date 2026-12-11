@@ -302,6 +302,10 @@ model Device {
   commands        AccessCommand[]
   events          Event[]
   countEvents     CountEvent[]
+  // [v0.4] SPORTGRID CONTROL — tylko relacje zwrotne (bez zmian SQL w tabeli Device)
+  outputs         DeviceOutput[]
+  outputCommands  DeviceCommand[]
+  runtime         DeviceRuntime?
 }
 
 model AccessCommand {
@@ -382,4 +386,179 @@ model SeedInfo {
   anchorDate String
   generatedAt DateTime
   summary    Json
+}
+
+// ---------------- [v0.4] SPORTGRID CONTROL: wyjścia ESP32, polecenia, automatyzacje ----------------
+// Migracja wyłącznie addytywna (nowe typy i tabele). Baza na :5433 jest współdzielona z drugim drzewem.
+
+enum OutputKind {
+  LIGHT // LED / przekaźnik niskonapięciowy = oświetlenie obiektu
+  SERVO_ACCESS // serwo SG90 = elektroniczny zamek (impuls)
+}
+
+enum OutputAction {
+  SET_OUTPUT
+  PULSE_SERVO
+}
+
+enum DeviceCommandStatus {
+  REQUESTED
+  DELIVERED
+  ACKED
+  FAILED
+  EXPIRED
+}
+
+enum CommandSource {
+  MANUAL
+  AUTOMATION
+}
+
+enum AutomationKind {
+  SCHEDULE
+  RULE
+}
+
+enum AutomationRunResult {
+  PENDING
+  ACKED
+  FAILED
+  EXPIRED
+  SKIPPED
+}
+
+/// Wyjście ESP32 (konfigurowalny GPIO). reported* = zgłoszone przez urządzenie; verified* = tylko z czujnika.
+model DeviceOutput {
+  id             String          @id @default(cuid())
+  deviceId       String
+  device         Device          @relation(fields: [deviceId], references: [id])
+  /// ^[a-z][a-z0-9_]{1,23}$, np. "led", "servo" — firmware adresuje wyjście po kluczu
+  key            String
+  kind           OutputKind
+  label          String
+  gpio           Int
+  activeHigh     Boolean         @default(true)
+  servoClosedDeg Int             @default(0)
+  servoOpenDeg   Int             @default(90)
+  pulseMs        Int             @default(3000)
+  /// opcjonalne wejście weryfikujące (INPUT_PULLUP, LOW = ACTIVE)
+  sensorGpio     Int?
+  /// moc nominalna do SZACUNKU energii (wpisana przez operatora, nie mierzona)
+  nominalPowerW  Float           @default(0)
+  enabled        Boolean         @default(true)
+  /// LIGHT: ON|OFF; SERVO: LOCKED|UNLOCKED — zgłoszone przez ESP32
+  reportedState  String?
+  reportedLevel  Int?
+  reportedAt     DateTime?
+  /// ACTIVE|INACTIVE z sensorGpio; null = niezweryfikowany
+  verifiedState  String?
+  verifiedAt     DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  commands       DeviceCommand[]
+  automations    Automation[]
+
+  @@unique([deviceId, key])
+  @@unique([deviceId, gpio])
+}
+
+/// Polecenie dla wyjścia ESP32 — trwałe, dostarczane przez polling, kończone wyłącznie ACK urządzenia lub TTL.
+model DeviceCommand {
+  id            String              @id @default(cuid())
+  deviceId      String
+  device        Device              @relation(fields: [deviceId], references: [id])
+  outputId      String
+  output        DeviceOutput        @relation(fields: [outputId], references: [id])
+  outputKey     String
+  gpio          Int
+  action        OutputAction
+  /// SET_OUTPUT: ON|OFF; PULSE_SERVO: UNLOCKED
+  desiredState  String
+  durationMs    Int?
+  /// idempotencja: ten sam requestId => to samo polecenie
+  requestId     String              @unique
+  source        CommandSource
+  actorId       String?
+  automationId  String?
+  status        DeviceCommandStatus @default(REQUESTED)
+  createdAt     DateTime            @default(now())
+  /// termin na ACK (jak UNLOCK)
+  expiresAt     DateTime
+  deliveredAt   DateTime?
+  deliveryCount Int                 @default(0)
+  ackAt         DateTime?
+  reason        String?
+  reportedState String?
+  reportedLevel Int?
+
+  @@index([deviceId, status, createdAt])
+  @@index([outputId, createdAt])
+}
+
+model Automation {
+  id               String          @id @default(cuid())
+  outputId         String
+  output           DeviceOutput    @relation(fields: [outputId], references: [id])
+  name             String
+  kind             AutomationKind
+  /// SCHEDULE: codziennie "HH:MM" Europe/Warsaw
+  timeOfDay        String?
+  /// RULE: wyłącz, gdy zgłoszone ON dłużej niż N minut
+  onLongerThanMin  Int?
+  /// tylko gdy w strefie urządzenia nie ma teraz aktywnej rezerwacji
+  requireNoBooking Boolean         @default(false)
+  /// LIGHT: tylko "OFF"
+  action           String          @default("OFF")
+  /// SZACUNEK energii: ile minut światło świeciłoby bez automatyzacji
+  baselineOnMin    Int             @default(60)
+  enabled          Boolean         @default(true)
+  lastRunAt        DateTime?
+  createdById      String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  runs             AutomationRun[]
+}
+
+/// Każde wykonanie automatyzacji (także SKIPPED). Unikalny slot => brak podwójnego uruchomienia.
+model AutomationRun {
+  id           String              @id @default(cuid())
+  automationId String
+  automation   Automation          @relation(fields: [automationId], references: [id])
+  /// SCHEDULE: "YYYY-MM-DD"; RULE: "on:<ISO>"; test: "manual:<requestId>"
+  slotKey      String
+  /// SCHEDULE | RULE | MANUAL_TEST
+  trigger      String
+  firedAt      DateTime
+  commandId    String?
+  result       AutomationRunResult @default(PENDING)
+  reason       String?
+
+  @@unique([automationId, slotKey])
+  @@index([automationId, firedAt])
+}
+
+/// Parametry SZACUNKU energii (jeden wiersz "default", tworzony leniwie).
+model EnergySettings {
+  id             String   @id
+  pricePlnPerKwh Float    @default(1.0)
+  updatedAt      DateTime @updatedAt
+  updatedById    String?
+}
+
+/// Telemetria łącza ESP32 (osobna tabela — bez ALTER na Device).
+model DeviceRuntime {
+  deviceId        String    @id
+  device          Device    @relation(fields: [deviceId], references: [id])
+  protocolVersion Int       @default(1)
+  lastHeartbeatAt DateTime?
+  lastPollAt      DateTime?
+  ip              String?
+  rssi            Int?
+  uptimeS         Int?
+  freeHeap        Int?
+  /// wersja konfiguracji, którą urządzenie zgłasza jako zastosowaną
+  configVersion   String?
+  configError     String?
+  /// zdarzenie DEVICE_OFFLINE zapisane; czyszczone przy kolejnym kontakcie
+  offlineLoggedAt DateTime?
 }

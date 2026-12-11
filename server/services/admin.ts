@@ -9,6 +9,8 @@
  */
 import type { Prisma, User } from "@prisma/client";
 import type * as C from "@/lib/contracts/domain";
+import type { OutputInput, UpdateDeviceInput } from "@/lib/contracts/control";
+import { ESP32_PRESET } from "@/lib/contracts/control";
 import type { DeviceProvisionResponse, OpeningHoursResponse } from "@/lib/contracts/api";
 import { prisma } from "../db";
 import { AppError, err } from "../errors";
@@ -16,6 +18,7 @@ import { newToken, sha256Hex } from "../crypto";
 import { addDays, warsawToUtc, weekday } from "../time";
 import { toDevice, toFacility, toResource, toSchool } from "../mappers";
 import { logEvent } from "./events";
+import { outputCreateData, outputsForRegistration, toControlOutputs, validateOutputSet } from "./control";
 
 const PL: Record<string, string> = { ą: "a", ć: "c", ę: "e", ł: "l", ń: "n", ó: "o", ś: "s", ź: "z", ż: "z" };
 export function slugify(s: string, max = 40): string {
@@ -238,35 +241,68 @@ const UNLOCK_KINDS = new Set(["LOCK", "GATE", "TURNSTILE"]);
 export async function createDevice(
   user: User,
   facilityId: string,
-  input: { id?: string; zoneId: string; name: string; kind: C.DeviceKind; adapter: "VIRTUAL" | "HTTP_POLL"; capabilities: string[] },
+  input: {
+    id?: string;
+    zoneId: string;
+    name: string;
+    kind: C.DeviceKind;
+    adapter: "VIRTUAL" | "HTTP_POLL";
+    capabilities: string[];
+    /** [v0.4] wyjścia ESP32 (GPIO) */
+    outputs?: OutputInput[];
+    preset?: typeof ESP32_PRESET;
+  },
   at: Date,
 ): Promise<DeviceProvisionResponse> {
   requireOperator(user);
   const f = await loadFacility(facilityId);
   if (!f.zones.some((z) => z.id === input.zoneId)) throw err.validation("Strefa nie należy do obiektu");
+  // [v0.4] wyjścia walidujemy PRZED utworzeniem urządzenia — brak połowicznej rejestracji
+  const outputs = outputsForRegistration(input);
+  if (outputs.length) {
+    if (input.adapter !== "HTTP_POLL") throw err.validation("Wyjścia GPIO tylko dla urządzeń HTTP_POLL (ESP32)", { reason: "NOT_HTTP_POLL" });
+    validateOutputSet(outputs.map((o) => ({ key: o.key, gpio: o.gpio, sensorGpio: o.sensorGpio ?? null })));
+  }
   if (input.capabilities.includes("UNLOCK") && !UNLOCK_KINDS.has(input.kind)) throw err.validation("UNLOCK tylko dla LOCK/GATE/TURNSTILE");
   if (input.capabilities.includes("COUNT") && input.kind !== "SENSOR") throw err.validation("COUNT tylko dla SENSOR");
   const id = input.id ?? `dev-${facilityId}-${slugify(input.name, 20)}`.slice(0, 60);
   await ensureFree("Urządzenie", prisma.device.findUnique({ where: { id } }), id);
   const token = input.adapter === "HTTP_POLL" ? newToken() : undefined;
-  const d = await prisma.device.create({
-    data: {
-      id,
-      facilityId,
-      zoneId: input.zoneId,
-      name: input.name,
-      kind: input.kind,
-      adapter: input.adapter,
-      tokenHash: token ? sha256Hex(token) : null,
-      lastSeenAt: input.adapter === "VIRTUAL" ? at : null,
-      doorState: input.capabilities.includes("DOOR_SENSOR") ? "CLOSED" : "UNKNOWN",
-      capabilities: [...new Set(input.capabilities)],
-      firmwareVersion: input.adapter === "VIRTUAL" ? "virtual-1.0" : null,
-    },
+  const d = await prisma.$transaction(async (tx) => {
+    const created = await tx.device.create({
+      data: {
+        id,
+        facilityId,
+        zoneId: input.zoneId,
+        name: input.name,
+        kind: input.kind,
+        adapter: input.adapter,
+        tokenHash: token ? sha256Hex(token) : null,
+        lastSeenAt: input.adapter === "VIRTUAL" ? at : null,
+        doorState: input.capabilities.includes("DOOR_SENSOR") ? "CLOSED" : "UNKNOWN",
+        capabilities: [...new Set(input.capabilities)],
+        firmwareVersion: input.adapter === "VIRTUAL" ? "virtual-1.0" : null,
+      },
+    });
+    if (outputs.length) await tx.deviceOutput.createMany({ data: outputs.map((o) => ({ deviceId: id, ...outputCreateData(o) })) });
+    return created;
   });
-  await logEvent(prisma, { facilityId, deviceId: id, type: "DEVICE_PROVISIONED", timestamp: at, actorId: user.id, message: `Dodano urządzenie „${input.name}” (${input.kind}, ${input.adapter})`, metadata: { zoneId: input.zoneId, adapter: input.adapter } });
+  await logEvent(prisma, {
+    facilityId,
+    deviceId: id,
+    type: "DEVICE_PROVISIONED",
+    timestamp: at,
+    actorId: user.id,
+    message: `Dodano urządzenie „${input.name}” (${input.kind}, ${input.adapter})${outputs.length ? ` — wyjścia: ${outputs.map((o) => `${o.key}@GPIO${o.gpio}`).join(", ")}` : ""}`,
+    metadata: { zoneId: input.zoneId, adapter: input.adapter, outputs: outputs.map((o) => ({ key: o.key, kind: o.kind, gpio: o.gpio })) },
+  });
+  const ctlOutputs = outputs.length ? await toControlOutputs(await prisma.deviceOutput.findMany({ where: { deviceId: id } })) : undefined;
   // token tylko w tej odpowiedzi — nie jest logowany ani zapisywany jawnie
-  return { device: toDevice(d, at), ...(token ? { deviceToken: token } : {}) };
+  return {
+    device: { ...toDevice(d, at), ...(ctlOutputs ? { outputs: ctlOutputs } : {}) },
+    ...(token ? { deviceToken: token } : {}),
+    ...(ctlOutputs ? { outputs: ctlOutputs } : {}),
+  };
 }
 
 export async function rotateDeviceToken(user: User, deviceId: string, at: Date): Promise<DeviceProvisionResponse> {
@@ -278,4 +314,37 @@ export async function rotateDeviceToken(user: User, deviceId: string, at: Date):
   const updated = await prisma.device.update({ where: { id: deviceId }, data: { tokenHash: sha256Hex(token) } });
   await logEvent(prisma, { facilityId: d.facilityId, deviceId, type: "DEVICE_TOKEN_ROTATED", severity: "WARNING", timestamp: at, actorId: user.id, message: "Wygenerowano nowy token urządzenia (poprzedni unieważniony)" });
   return { device: toDevice(updated, at), deviceToken: token };
+}
+
+/**
+ * [v0.4] Przypisanie urządzenia (np. ESP32) do dowolnego obiektu/strefy bez zmian w kodzie.
+ * Zmiana obiektu wymaga strefy z nowego obiektu — urządzenie bez poprawnej strefy psułoby sprawdzanie grantów.
+ */
+export async function updateDevice(user: User, deviceId: string, input: UpdateDeviceInput, at: Date): Promise<{ device: C.Device }> {
+  requireOperator(user);
+  const d = await prisma.device.findUnique({ where: { id: deviceId } });
+  if (!d) throw err.notFound("Urządzenie");
+  const facilityId = input.facilityId ?? d.facilityId;
+  const facilityChanged = facilityId !== d.facilityId;
+  if (facilityChanged && !input.zoneId) throw err.validation("Zmiana obiektu wymaga wskazania strefy (zoneId) w nowym obiekcie");
+  const zoneId = input.zoneId ?? d.zoneId;
+  if (facilityChanged || input.zoneId) {
+    const zone = await prisma.zone.findUnique({ where: { id: zoneId } });
+    if (!zone || zone.facilityId !== facilityId) throw err.validation("Strefa nie należy do wskazanego obiektu");
+  }
+  const updated = await prisma.device.update({
+    where: { id: deviceId },
+    data: { facilityId, zoneId, ...(input.name ? { name: input.name } : {}) },
+  });
+  const moved = facilityChanged || zoneId !== d.zoneId;
+  const metadata = { from: { facilityId: d.facilityId, zoneId: d.zoneId }, to: { facilityId, zoneId }, name: input.name ?? null };
+  if (moved) {
+    // wpis w obu obiektach — audyt widoczny dla starego i nowego obiektu
+    for (const fid of new Set([d.facilityId, facilityId])) {
+      await logEvent(prisma, { facilityId: fid, deviceId, type: "DEVICE_REASSIGNED", severity: "WARNING", timestamp: at, actorId: user.id, message: `Przeniesiono urządzenie „${updated.name}”: ${d.facilityId}/${d.zoneId} → ${facilityId}/${zoneId}`, metadata });
+    }
+  } else if (input.name && input.name !== d.name) {
+    await logEvent(prisma, { facilityId, deviceId, type: "DEVICE_UPDATED", timestamp: at, actorId: user.id, message: `Zmieniono nazwę urządzenia: „${d.name}” → „${updated.name}”`, metadata });
+  }
+  return { device: toDevice(updated, at) };
 }

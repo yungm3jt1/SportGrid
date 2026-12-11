@@ -80,7 +80,10 @@ test.describe("operator", () => {
     console.expectClean();
   });
 
-  test("dyspozytornia: brak przycisku zdalnego otwarcia, zdarzenia ładowane", async ({ page }) => {
+  // Polityka (PLAN §0): dyspozytornia nie otwiera drzwi rezerwacji (POST /access/unlock tylko RESIDENT).
+  // Operator może aktywować wyłącznie serwo SERVO_ACCESS ESP32 w szczegółach CONTROL (/operator/devices/[id]),
+  // przycisk „Aktywuj serwo (zamek)” nigdy nie zawiera „Otwórz”, a każde polecenie jest audytowane w dzienniku.
+  test("dyspozytornia: brak przycisku otwarcia drzwi rezerwacji (serwo tylko w szczegółach CONTROL)", async ({ page }) => {
     await loginAs(page, ACCOUNTS.operator);
     await page.goto("/operator/devices");
     await expect(page.getByRole("heading", { name: "Dziennik zdarzeń" })).toBeVisible();

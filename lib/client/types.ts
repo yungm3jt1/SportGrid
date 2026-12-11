@@ -4,6 +4,8 @@
  */
 export type * from "@/lib/contracts/domain";
 export type * from "@/lib/contracts/api";
+/** [v0.4] SPORTGRID CONTROL (ESP32: wyjścia GPIO, polecenia, automatyzacje, szacunek energii) */
+export type * from "@/lib/contracts/control";
 export type {
   RecommendResponse,
   BenchmarkResponse,
@@ -32,4 +34,15 @@ export interface AdminInput {
   resource: ZIn<Api["CreateResourceBody"]>;
   openingHours: ZIn<Api["OpeningHoursBody"]>;
   device: ZIn<Api["CreateDeviceBody"]>;
+}
+
+/** [v0.4] Wejścia endpointów CONTROL (typy z Zod kontraktu — bez kodu Zod w bundlu). */
+type Ctl = typeof import("@/lib/contracts/control");
+export interface ControlInput {
+  output: ZIn<Ctl["OutputInputBody"]>;
+  outputPatch: ZIn<Ctl["OutputPatchBody"]>;
+  command: ZIn<Ctl["ControlCommandBody"]>;
+  automation: ZIn<Ctl["CreateAutomationBody"]>;
+  automationPatch: ZIn<Ctl["UpdateAutomationBody"]>;
+  deviceUpdate: ZIn<Ctl["UpdateDeviceBody"]>;
 }

@@ -69,3 +69,27 @@ Dopiero po pozytywnym etapie 1 i zatwierdzeniu połączeń z sekcji 0: `HW_SELFT
 | H5 stan drzwi | nie wykonano | nie wykonano |
 | H6 utrata sieci / TTL | nie wykonano | nie wykonano |
 | H7 restart → stan bezpieczny | nie wykonano | nie wykonano |
+
+---
+
+# SPORTGRID CONTROL `sgc-1.0.0` (LED GPIO 4 + SG90 GPIO 18): lista kontrolna
+
+> Status: **DO WYKONANIA.** Kompilacja przeszła dla `esp32:esp32:esp32` i `esp32:esp32:esp32s3` (core 3.3.12, ArduinoJson 7.4.2).
+> Płytka nie była podłączona (`arduino-cli board list` zwraca „No boards found”), więc żaden punkt poniżej nie został sprawdzony na sprzęcie.
+> Wpisuj „OK” wyłącznie po rzeczywistym teście na płytce, z datą i fragmentem logu. Wynik emulatora (`npm run esp32:emu`) **nie** jest dowodem sprzętowym.
+
+| # | Krok | Oczekiwany wynik | Wynik (data, log) |
+|---|---|---|---|
+| C0 | `npm run esp32:compile` | `OK: firmware skompilowany` dla esp32 i esp32s3 | OK (11.12.2026, kompilacja; bez sprzętu) |
+| C1 | Start bez sieci | baner z FW, chipem i MAC, bez tokenu; LED zgaszony, serwo w pozycji 0° | do wykonania |
+| C2 | Wi-Fi + `/config` | `[wifi] connected ip=…`, `[cfg] applied c-… led=4 servo=18` | do wykonania |
+| C3 | Heartbeat | `[hb] 200 led=OFF servo=LOCKED`; panel: Online, ostatni heartbeat < 6 s | do wykonania |
+| C4 | „Włącz” z panelu | `[cmd] … SET_OUTPUT led->ON gpio=4`, `[ack] … SUCCESS 200 status=ACKED`, dioda świeci; panel: „Potwierdzone przez ESP32” dopiero po ACK | do wykonania |
+| C5 | „Wyłącz” | dioda gaśnie, ACKED, `level 0` | do wykonania |
+| C6 | „Aktywuj serwo (zamek)” | serwo 0°→90°, po 3 s wraca do 0°, `[servo] returned closed`; ACKED; wpis w dzienniku | do wykonania |
+| C7 | Duplikat (zablokuj ACK zaporą na chwilę, potem odblokuj) | `duplicate — re-ACK only`, serwo **nie** otwiera się drugi raz | do wykonania |
+| C8 | Utrata Wi-Fi (wyłącz router lub hotspot) | `[wifi] DISCONNECTED`, LED zachowuje stan; panel Offline po 30 s; polecenie LED „Wygasło” | do wykonania |
+| C9 | Restart (`r` albo przycisk EN) | LED zgaszony, serwo zamknięte, zaległy ACK wysłany po połączeniu | do wykonania |
+| C10 | Zmiana GPIO LED w panelu (np. na 5) | `[cfg] applied c-… led=5`; GPIO 6 → `configError GPIO_NOT_ALLOWED:6` w panelu | do wykonania |
+| C11 | Automatyzacja „Uruchom teraz (test)” | dioda gaśnie fizycznie; przebieg ACKED w „Historia wykonań” | do wykonania |
+| C12 | Zasilanie serwa | brak `Brownout detector was triggered` przy 10 kolejnych impulsach | do wykonania |

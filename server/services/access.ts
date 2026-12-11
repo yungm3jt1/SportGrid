@@ -227,7 +227,8 @@ export async function getCommandStatus(user: User, commandId: string, at: Date):
 
 // ---------------- Device API (token urządzenia) ----------------
 
-async function touch(device: Device, at: Date, data: Partial<Pick<Device, "doorState" | "batteryPercent" | "firmwareVersion">> = {}) {
+/** Kontakt urządzenia (lastSeenAt + DEVICE_ONLINE). [v0.4] eksport — używa go też device API CONTROL. */
+export async function touch(device: Device, at: Date, data: Partial<Pick<Device, "doorState" | "batteryPercent" | "firmwareVersion">> = {}) {
   const wasOnline = isDeviceOnline(device, at);
   await prisma.device.update({ where: { id: device.id }, data: { lastSeenAt: at, ...data } });
   if (!wasOnline && device.adapter === "HTTP_POLL") {

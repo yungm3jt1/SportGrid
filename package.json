@@ -30,7 +30,9 @@
     "check": "npm run typecheck && npm run lint && npm test",
     "postinstall": "prisma generate",
     "test:e2e": "tsx scripts/run-e2e.ts",
-    "demo": "tsx scripts/demo.ts"
+    "demo": "tsx scripts/demo.ts",
+    "esp32:emu": "tsx scripts/esp32-emulator.ts",
+    "esp32:compile": "bash edge/esp32/sportgrid_control/compile.sh"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

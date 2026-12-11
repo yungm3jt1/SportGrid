@@ -139,7 +139,9 @@ Błędy: `{ "error": { "code", "message", "details?" } }` — 401/403/404/409/41
 | `GET /facilities`, `GET /availability`, `GET /schools`*, `GET /meta`* | publiczne |
 | `GET /schedule`, `POST /schedule/blocks` | szkoła (własne obiekty) / operator |
 | `POST /bookings/hold` · `POST /bookings/:id/pay` (`Idempotency-Key`) · `GET /bookings/:id/ticket` · `POST /bookings/:id/cancel` · `GET /bookings` | mieszkaniec (własne), szkoła (zanonimizowane), operator |
-| `POST /access/unlock` (202) · `GET /access/commands/:id` | właściciel rezerwacji / operator |
+| `POST /access/unlock` (202) · `GET /access/commands/:id` | właściciel rezerwacji; operator — tylko serwo SERVO_ACCESS przez CONTROL, z audytem |
+| `GET /devices/:id/config` · `GET …/commands/next?v=2` (polecenia wyjść ESP32) | token urządzenia |
+| `/control/*` (urządzenia ESP32, wyjścia GPIO, polecenia, automatyzacje, szacunek energii) · `PATCH /admin/devices/:id` | operator |
 | `GET /devices` · `GET /events` | operator; szkoła — własne; mieszkaniec — urządzenia swojego biletu |
 | `GET /devices/:id/commands/next` · `POST …/commands/:commandId/ack` · `POST /devices/:id/heartbeat` · `POST /devices/:id/count-events` | token urządzenia |
 | `POST /optimizer/recommend` | operator |

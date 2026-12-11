@@ -1,6 +1,6 @@
 import { ApiError } from "./errors";
 import type * as T from "./types";
-import type { AdminInput } from "./types";
+import type { AdminInput, ControlInput } from "./types";
 
 type Query = Record<string, string | number | undefined | null>;
 
@@ -116,6 +116,35 @@ export function createApi(baseUrl = "/api/v1") {
       setOpeningHours: (id: string, body: AdminInput["openingHours"]) => req<T.OpeningHoursResponse>("POST", `/admin/facilities/${enc(id)}/opening-hours`, { body }),
       createDevice: (id: string, body: AdminInput["device"]) => req<T.DeviceProvisionResponse>("POST", `/admin/facilities/${enc(id)}/devices`, { body }),
       rotateDeviceToken: (deviceId: string) => req<T.DeviceProvisionResponse>("POST", `/admin/devices/${enc(deviceId)}/token`, { body: {} }),
+      /** [v0.4] przypisanie urządzenia do innego obiektu/strefy lub zmiana nazwy */
+      updateDevice: (deviceId: string, body: ControlInput["deviceUpdate"]) =>
+        req<T.UpdateDeviceResponse>("PATCH", `/admin/devices/${enc(deviceId)}`, { body }),
+    },
+
+    // [v0.4] SPORTGRID CONTROL — tylko OPERATOR. Sukces fizyczny wyłącznie przy status "ACKED" z serwera.
+    control: {
+      listDevices: (q?: { facilityId?: string }) => req<T.ControlDevicesResponse>("GET", "/control/devices", { query: q }),
+      getDevice: (deviceId: string) => req<T.ControlDeviceDetail>("GET", `/control/devices/${enc(deviceId)}`),
+      createOutput: (deviceId: string, body: ControlInput["output"]) =>
+        req<T.ControlOutputResponse>("POST", `/control/devices/${enc(deviceId)}/outputs`, { body }),
+      updateOutput: (outputId: string, body: ControlInput["outputPatch"]) =>
+        req<T.ControlOutputResponse>("PATCH", `/control/outputs/${enc(outputId)}`, { body }),
+      /** requestId: jeden na kliknięcie (newRequestId), ponowiony przy retry tego samego kliknięcia */
+      sendCommand: (outputId: string, body: ControlInput["command"] & { requestId: string }) =>
+        req<T.ControlCommandResponse>("POST", `/control/outputs/${enc(outputId)}/commands`, { body, idempotencyKey: body.requestId }),
+      getCommand: (commandId: string) => req<T.ControlCommandStatusResponse>("GET", `/control/commands/${enc(commandId)}`),
+      listCommands: (deviceId: string, q?: { limit?: number; status?: T.DeviceCommandStatus }) =>
+        req<T.ControlCommandsResponse>("GET", `/control/devices/${enc(deviceId)}/commands`, { query: q }),
+      listAutomations: (q?: { deviceId?: string }) => req<T.AutomationsResponse>("GET", "/control/automations", { query: q }),
+      createAutomation: (body: ControlInput["automation"]) => req<T.AutomationResponse>("POST", "/control/automations", { body }),
+      updateAutomation: (id: string, body: ControlInput["automationPatch"]) =>
+        req<T.AutomationResponse>("PATCH", `/control/automations/${enc(id)}`, { body }),
+      runAutomation: (id: string, requestId: string) =>
+        req<T.AutomationRunResponse>("POST", `/control/automations/${enc(id)}/run`, { body: { requestId } }),
+      listRuns: (id: string, q?: { limit?: number }) => req<T.AutomationRunsResponse>("GET", `/control/automations/${enc(id)}/runs`, { query: q }),
+      energy: (q?: { deviceId?: string; from?: string; to?: string }) => req<T.EnergyEstimateResponse>("GET", "/control/energy", { query: q }),
+      updateEnergySettings: (body: { pricePlnPerKwh: number; deviceId?: string }) =>
+        req<T.EnergySettingsResponse>("PATCH", "/control/energy-settings", { body }),
     },
   };
 }
