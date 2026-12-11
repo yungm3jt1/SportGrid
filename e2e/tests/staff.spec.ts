@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ACCOUNTS, expectNoHorizontalScroll, loginAs, watchConsole } from "./helpers";
+import { ACCOUNTS, expectNoHorizontalScroll, loginAs, watchConsole, expectScreenReady } from "./helpers";
 
 test.describe("szkoła", () => {
   test("harmonogram: blokada kolidująca z rezerwacją → czytelny konflikt (409), nic nie zapisane", async ({ page }) => {
@@ -113,7 +113,7 @@ test.describe("gmina i dostęp", () => {
 test("główne ekrany bez poziomego scrolla (375 px / tablet) @responsive", async ({ page }) => {
   for (const [user, path] of [
     [ACCOUNTS.resident, "/"],
-    [ACCOUNTS.resident, "/moje"],
+    [ACCOUNTS.resident, "/app?s=tickets"],
     [ACCOUNTS.resident, "/obiekty/pool-01"],
     [ACCOUNTS.school, "/school"],
     [ACCOUNTS.operator, "/operator"],
@@ -121,7 +121,7 @@ test("główne ekrany bez poziomego scrolla (375 px / tablet) @responsive", asyn
   ] as const) {
     await loginAs(page, user);
     await page.goto(path);
-    await expect(page.locator("h1").first()).toBeVisible();
+    await expectScreenReady(page);
     await expect(page.getByRole("status").filter({ hasText: /Ładowanie|Sprawdzanie|Liczenie/ })).toHaveCount(0, { timeout: 30_000 });
     await expectNoHorizontalScroll(page);
   }

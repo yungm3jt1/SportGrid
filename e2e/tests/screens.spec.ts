@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { ACCOUNTS, expectNoHorizontalScroll, loginAs, watchConsole } from "./helpers";
+import { ACCOUNTS, expectNoHorizontalScroll, expectScreenReady, loginAs, watchConsole } from "./helpers";
 
 /**
  * Zrzuty ekranów wszystkich głównych stron (przegląd wizualny + kontrola konsoli i poziomego scrolla).
@@ -13,7 +13,7 @@ const PAGES: [string, string, string][] = [
   ["-", "/", "01-start-gosc"],
   ["-", "/logowanie", "02-logowanie"],
   ["-", "/obiekty/pool-01", "03-obiekt-basen"],
-  [ACCOUNTS.resident, "/moje", "04-mieszkaniec-rezerwacje"],
+  [ACCOUNTS.resident, "/app?s=tickets", "04-mieszkaniec-rezerwacje"],
   [ACCOUNTS.school, "/school", "05-szkola-harmonogram"],
   [ACCOUNTS.school, "/school/report", "06-szkola-raport"],
   [ACCOUNTS.operator, "/operator", "07-operator-pulpit"],
@@ -30,12 +30,13 @@ for (const [user, url, name] of PAGES) {
     const console = watchConsole(page);
     if (user !== "-") await loginAs(page, user);
     await page.goto(url);
-    await expect(page.locator("h1").first()).toBeVisible();
+    await expectScreenReady(page);
     await expect(page.getByRole("status").filter({ hasText: /Ładowanie|Sprawdzanie|Liczenie/ })).toHaveCount(0, { timeout: 30_000 });
     await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(OUT, info.project.name, `${name}.png`), fullPage: true });
     await expectNoHorizontalScroll(page);
-    console.expectClean();
+    // gość w /app: PublicSessionProvider sprawdza sesję przez GET /me → 401 (oczekiwane; przeglądarka loguje każdy 401)
+    console.expectClean(user === "-" ? [/status of 401/] : []);
   });
 }
 
@@ -47,6 +48,7 @@ test("zrzut bilet aktywny + otwarcie (zegar demo) @screens @responsive", async (
   const active = items.find((b) => b.status === "CONFIRMED" && Date.parse(b.startAt) - 15 * 60000 <= now && now < Date.parse(b.endAt));
   test.skip(!active, "Brak aktywnej rezerwacji (wymaga zegara demo).");
   await page.goto(`/moje/${active!.id}`);
-  await expect(page.getByTestId("ticket")).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`s=ticket&b=${active!.id}`));
+  await expect(page.getByRole("region", { name: "Bilet" }).getByRole("img", { name: /^Kod QR biletu / })).toBeVisible();
   await page.screenshot({ path: path.join(OUT, info.project.name, "14-mieszkaniec-bilet.png"), fullPage: true });
 });

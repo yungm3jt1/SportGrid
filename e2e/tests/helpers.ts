@@ -64,3 +64,11 @@ export async function findSlotInCard(page: Page, facilityId: string) {
   }
   throw new Error(`Brak wolnych terminów w ${facilityId} w ciągu 7 dni`);
 }
+
+/**
+ * Ekran gotowy: nagłówek h1, a na starcie aplikacji mieszkańca (/app — mapa + arkusz, bez h1)
+ * przycisk wyszukiwarki „Szukaj obiektu lub sportu”.
+ */
+export async function expectScreenReady(page: Page) {
+  await expect(page.locator("h1").or(page.getByRole("button", { name: "Szukaj obiektu lub sportu" })).first()).toBeVisible();
+}

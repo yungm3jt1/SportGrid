@@ -7,14 +7,13 @@
  * Stan wyjść jest w pamięci procesu — żadna dioda ani serwo się tu nie ruszają. Przedstawia się
  * firmwareVersion "emu-…", więc panel pokazuje odznakę „EMULATOR”, a nie „ESP32”.
  *
- * Uruchomienie:
+ * Uruchomienie (wejście CLI: scripts/esp32-emulator-cli.ts; ten moduł nie ma import.meta/efektów ubocznych,
+ * bo Playwright kompiluje go do CJS, a Node 26 z import.meta traktuje plik jako ESM → „exports is not defined”):
  *   EMU_DEVICE_ID=dev-esp32-hall-01 EMU_DEVICE_TOKEN=<token> npm run esp32:emu
  * Zmienne: EMU_BASE_URL (http://localhost:3100), EMU_DEVICE_ID, EMU_DEVICE_TOKEN, EMU_POLL_MS=1000,
  *   EMU_HB_MS=5000, EMU_FAIL_NEXT (np. READBACK_MISMATCH — następna komenda kończy się FAILURE), EMU_FIRMWARE=emu-1.0.0.
  * Programowo: `startEmulator(opts)` → `{ stop(), state, failNext(reason) }`.
  */
-import { pathToFileURL } from "node:url";
-
 export const EMULATOR_BANNER = "EMULATOR TESTOWY — nie jest fizycznym ESP32";
 
 export type EmuOutputKind = "LIGHT" | "SERVO_ACCESS";
@@ -371,35 +370,4 @@ export function startEmulator(opts: EmulatorOptions): EmulatorHandle {
       log("[emu] zatrzymany (urządzenie przestaje odpowiadać — jak odłączona płytka)");
     },
   };
-}
-
-// ---------- CLI: npm run esp32:emu ----------
-const isMain = (() => {
-  try {
-    return !!process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
-  } catch {
-    return false;
-  }
-})();
-
-if (isMain) {
-  const deviceId = process.env.EMU_DEVICE_ID;
-  const deviceToken = process.env.EMU_DEVICE_TOKEN;
-  if (!deviceId || !deviceToken) {
-    console.error("Ustaw EMU_DEVICE_ID i EMU_DEVICE_TOKEN (token z formularza „Zarejestruj ESP32”).");
-    process.exit(2);
-  }
-  console.log(`*** ${EMULATOR_BANNER} ***`);
-  const emu = startEmulator({
-    baseUrl: process.env.EMU_BASE_URL ?? "http://localhost:3100",
-    deviceId,
-    deviceToken,
-    pollMs: Number(process.env.EMU_POLL_MS ?? 1000),
-    heartbeatMs: Number(process.env.EMU_HB_MS ?? 5000),
-    firmwareVersion: process.env.EMU_FIRMWARE ?? "emu-1.0.0",
-    failNext: process.env.EMU_FAIL_NEXT || null,
-  });
-  const shutdown = () => void emu.stop().then(() => process.exit(0));
-  process.on("SIGINT", shutdown);
-  process.on("SIGTERM", shutdown);
 }

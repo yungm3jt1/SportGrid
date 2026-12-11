@@ -57,8 +57,15 @@ for (const c of CASES) {
     // mieszkaniec widzi nowy obiekt w wyszukiwarce
     await loginAs(page, ACCOUNTS.resident);
     await page.goto("/app");
-    await page.getByTestId("discover-search").fill(name);
-    await expect(page.getByTestId(`facility-${f!.id}`)).toBeVisible();
+    await page.getByRole("button", { name: "Szukaj obiektu lub sportu" }).click();
+    await page.getByRole("searchbox", { name: "Szukaj obiektu lub sportu" }).fill(name);
+    // wyszukiwarka dopasowuje pełną nazwę, a wiersz pokazuje krótką nazwę (rodzaj + szkoła), więc
+    // sprawdzamy jedyny wynik i to, że otwiera właśnie nowy obiekt
+    await expect(page.getByRole("status").filter({ hasText: "Znaleziono 1 obiekt." })).toHaveCount(1);
+    const row = page.getByRole("button", { name: / · [\d,]+ k?m$/ });
+    await expect(row).toBeVisible();
+    await row.click();
+    await expect(page).toHaveURL(new RegExp(`s=facility&f=${f!.id}`));
     console.expectClean();
   });
 }

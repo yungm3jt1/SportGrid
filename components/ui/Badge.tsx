@@ -13,11 +13,21 @@ const tones: Record<Tone, string> = {
   info: "bg-info-soft text-info border-info/20",
 };
 
-/** Status = kolor + kropka + etykieta tekstowa (nigdy sam kolor). */
-export function Badge({ tone = "neutral", children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
+/**
+ * Status = kolor + kropka + etykieta tekstowa (nigdy sam kolor).
+ * `wrap` — długa etykieta (np. stan wyjścia GPIO) łamie się w wąskim widoku zamiast wypychać stronę poza ekran.
+ */
+export function Badge({ tone = "neutral", children, className, wrap = false }: { tone?: Tone; children: ReactNode; className?: string; wrap?: boolean }) {
   return (
-    <span className={cn("inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap", tones[tone], className)}>
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 border px-2 py-0.5 text-xs font-medium",
+        wrap ? "max-w-full rounded-xl whitespace-normal break-words" : "rounded-full whitespace-nowrap",
+        tones[tone],
+        className,
+      )}
+    >
+      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
       {children}
     </span>
   );

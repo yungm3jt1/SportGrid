@@ -52,10 +52,10 @@ export function ControlDeviceList({ pollMs = 3000 }: { pollMs?: number }) {
                     </p>
                     <p className="text-xs text-ink-muted tabular">Ostatni heartbeat: {ago(d.lastHeartbeatAt, serverNow)}</p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                     <ConnectivityBadge online={d.device.online} />
                     {d.outputs.map((o) => (
-                      <Badge key={o.id} tone={d.device.online ? reportedTone(o.reportedState) : "neutral"} className={cn(!d.device.online && "opacity-70")}>
+                      <Badge key={o.id} wrap tone={d.device.online ? reportedTone(o.reportedState) : "neutral"} className={cn(!d.device.online && "opacity-70")}>
                         {o.key} (GPIO {o.gpio}): {reportedLabel(o)}
                         {!d.device.online && " · ostatnio zgłoszony"}
                       </Badge>
