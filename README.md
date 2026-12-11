@@ -13,7 +13,7 @@ Hackathon „Sport po dzwonku” · MOSiR Lublin × Techni Schools · 10–11.12
 | **Mieszkaniec** | Mapa obiektów przy szkołach, wolne terminy, płatność w telefonie, bilet z kodem/QR, otwarcie furtki z telefonu. Bez dzwonienia i woźnego. |
 | **Szkoła (dyrekcja)** | Własny harmonogram z pierwszeństwem: blokady (lekcje, remont, dzień otwarty) natychmiast zdejmują sloty z puli; system nie pozwoli zarezerwować czasu szkolnego ani wejść do innej strefy budynku. |
 | **MOSiR (dyspozytor)** | Jeden panel dla wielu obiektów: rezerwacje, harmonogramy, urządzenia (zamki, światło), zdarzenia i alerty, automatyzacje, dopasowanie terminów, konfiguracja nowego obiektu bez programisty. |
-| **Gmina** | Raport pilotażu (wykorzystanie okien, rezerwacje, uczestnicy, niezaspokojony popyt) i benchmark algorytmu — tylko do odczytu. |
+| **Gmina** | Raport pilotażu (wykorzystanie okien, rezerwacje, uczestnicy, niezaspokojony popyt) i benchmark algorytmu — tylko do odczytu. Na demo raport pokazujemy w panelu MOSiR (Finanse → Raport pilotażu); osobny panel `/municipal` działa, ale konto gminy jest ukryte na ekranie logowania. |
 
 ### Jak projekt odpowiada na kryteria oceny
 
@@ -22,7 +22,7 @@ Hackathon „Sport po dzwonku” · MOSiR Lublin × Techni Schools · 10–11.12
 | **Jakość kodu i architektury (25)** | Modularny monolit z czystą domeną (`server/services`, `server/domain/slots.ts`), jeden kontrakt typów + Zod dla frontu, backendu i algorytmu, model danych 1:1 z modelem z wyzwania, migracje tylko addytywne, jednolite błędy API, deterministyczny seed | [§9 Architektura](#9-architektura-i-model-danych), `lib/contracts/`, `prisma/schema.prisma` |
 | **Działające demo (20)** | **S1 i S2 end-to-end**, do tego S3, S7, S8 (światło), S9; jedna komenda `npm run demo`; prawdziwe ESP32 | [§1 Scenariusze](#scenariusze-s1s9), [§3 Demo](#3-demo-scenariusze-i-konta) |
 | **Trafność (20)** | Cztery role z osobnymi panelami i uprawnieniami: mieszkaniec, szkoła (pierwszeństwo), MOSiR (operator), gmina (raport); 29 prawdziwych obiektów Lublina | [§4 Decyzje](#4-decyzje-projektowe) |
-| **Użyteczność i UX (15)** | Rezerwacja bez instrukcji: mapa → „Polecany” → slot → płatność → bilet → furtka; PWA na telefon; panel z jednym widokiem sieci obiektów; E2E na telefonie, tablecie i komputerze | `/app`, `/operator` |
+| **Użyteczność i UX (15)** | Rezerwacja bez instrukcji: mapa → „Polecany” → slot → płatność → bilet → furtka; PWA na telefon; spójny panel MOSiR i szkoły (jasny/ciemny motyw), prawdziwa mapa z podglądem obiektu; obsługa klawiaturą i czytnikiem ekranu (fokus, Escape, role ARIA); E2E na telefonie, tablecie i komputerze | `/app`, `/operator` |
 | **Prezentacja (10)** | Gotowe odpowiedzi na pytania o AI i wąskie gardła | [§5 Wąskie gardła](#5-wąskie-gardła-i-skalowanie), [§12 Praca z AI](#12-praca-z-ai) |
 | **Bezpieczeństwo i potencjał (10)** | Kody z CSPRNG szyfrowane AES-256-GCM, tokeny tylko jako hash, RBAC z testem macierzy, brak danych kart, brak fałszywego sukcesu przy awarii, konfiguracja nowego obiektu bez kodu | [§8 Bezpieczeństwo](#8-bezpieczeństwo-i-rodo), [§7 Urządzenia](#7-sterowanie-urządzeniami-sportgrid-control-esp32) |
 
@@ -60,7 +60,7 @@ Hackathon „Sport po dzwonku” · MOSiR Lublin × Techni Schools · 10–11.12
 | **05 Dyspozytor i dashboard** | ✅ działa (część ekranów na danych demo) | `/operator`: sieć obiektów pilotażu, urządzenia (bateria < 20% → alert), zdarzenia, alerty, **oświetlenie tylko na czas rezerwacji**, automatyzacje, harmonogram, dopasowanie terminów, konfiguracja obiektów |
 | **06 Plan B i raport dla gminy** | ✅ działa | Awaria urządzenia → brak fałszywego sukcesu, ekran planu B, zdarzenie CRITICAL. Raport pilotażu `/municipal` |
 
-**Ponad wymagania:** algorytm dopasowania terminów z benchmarkiem vs FIFO, ranking „Polecany” kierujący ruch do luźniejszych obiektów, **prawdziwe ESP32** (światło + serwo-zamek) sterowane z panelu, 29 prawdziwych szkolnych obiektów Lublina z OpenStreetMap, PWA instalowana na iOS, konfiguracja nowego obiektu bez zmian w kodzie.
+**Ponad wymagania:** algorytm dopasowania terminów z benchmarkiem vs FIFO, ranking „Polecany” kierujący ruch do luźniejszych obiektów, **prawdziwe ESP32** (oświetlenie boiska; obsługa serwa-zamka w kodzie) sterowane z panelu, prawdziwa mapa sieci obiektów z KPI na żywo, jasny i ciemny motyw panelu, 29 prawdziwych szkolnych obiektów Lublina z OpenStreetMap, PWA instalowana na iOS, konfiguracja nowego obiektu bez zmian w kodzie.
 
 <a id="scenariusze-s1s9"></a>
 
@@ -135,6 +135,8 @@ Logowanie demo jednym kliknięciem (`DEMO_MODE=true`). Rola zawsze z bazy, nigdy
 | Szkoła | `school-04-admin` | blokada w wolnym terminie (slot znika) → blokada na opłaconą rezerwację → 409 z listą ID | realny |
 | Konfiguracja | `operator-01` | `/operator/facilities/pilot`: szkoła → obiekt → strefy → zasób → godziny → urządzenia → aktywacja | realny |
 | ESP32 | `operator-01` | `/operator/devices`: rejestracja płytki (token jednorazowy) → światło WŁ/WYŁ i serwo z ACK → automatyzacja **„Pod rezerwację”** (Dodaj → Wyzwalacz) → mieszkaniec otwiera wejście biletem = check-in → LED się zapala → 5 min po końcu rezerwacji, gdy obiekt wolny, LED gaśnie | realny |
+
+**Tryb prezentacji** (panel MOSiR → Ustawienia → „Tryb prezentacji”, API `POST /api/v1/admin/demo-stage`, tylko przy `DEMO_MODE`): do pokazu na żywo. Czyści bilety konta demo (lista „Moje bilety” jest pusta do pierwszego zakupu), wyłącza ograniczenia, które na scenie przeszkadzają (limit blokad, minimalne wyprzedzenie, „tylko dla grup”, czekanie na godzinę ważności biletu), zamek bez łączności obsługuje adapter wirtualny, a każde potwierdzone otwarcie furtki zapala oświetlenie na podłączonym ESP32. Stan jest zapisany w `.demo-stage.json`, więc restart serwera go nie gubi. Po wyłączeniu obowiązują zwykłe zasady. W testach tryb jest zawsze wyłączony.
 
 **Zegar demo** (`DEMO_CLOCK_START`, tylko w trybie demo): serwer startuje od podanej chwili i płynie normalnie — w południe można pokazać wieczorny slot bez łamania reguł. `/api/v1/meta` zwraca `clockMode: "DEMO_OFFSET"`.
 
@@ -245,7 +247,7 @@ Wcześniejsze „+3000 osobominut” liczyło długość slotu zamiast żądaneg
 
 ## 7. Sterowanie urządzeniami (SPORTGRID CONTROL, ESP32)
 
-- **Prawdziwy sprzęt:** firmware `edge/esp32/sportgrid_control/` — **LED (GPIO 4) = oświetlenie obiektu**, **serwo SG90 (GPIO 18) = zamek**. Uruchomione na ESP32-S3: polecenia z panelu, ACK i odczyt stanu (commit `f69f75f`). Formalna lista kontrolna `edge/esp32/HARDWARE_VALIDATION.md` (C1–C12) do uzupełnienia wynikami.
+- **Prawdziwy sprzęt:** firmware `edge/esp32/sportgrid_control/` — **LED (GPIO 4) = oświetlenie obiektu**, **serwo SG90 (GPIO 18) = zamek** (obsłużone w firmware i backendzie; fizyczne serwo spaliliśmy w trakcie hackathonu, więc na demo działa oświetlenie). Uruchomione na ESP32-S3: polecenia z panelu, ACK i odczyt stanu (commit `f69f75f`). Formalna lista kontrolna `edge/esp32/HARDWARE_VALIDATION.md` (C1–C12) do uzupełnienia wynikami.
 - **Protokół:** urządzenie odpytuje `GET /devices/:id/commands/next` co 1 s, heartbeat co 5 s, po wykonaniu `POST …/ack` z odczytem GPIO. Deduplikacja ID poleceń w NVS (zapis **przed** wykonaniem — restart nie powtórzy impulsu). TTL z serwera.
 - **Zasady:** jedno polecenie w toku na wyjście (brak wyścigu WŁ/WYŁ), idempotencja po `requestId`, wynik wyłącznie z ACK lub TTL — serwer nigdy nie „udaje” sukcesu. Niezgodność odczytu → `FAILED`.
 - **Automatyzacje (prawdziwe, `server/services/automation.ts`)** — trzy wyzwalacze:
@@ -261,7 +263,7 @@ Wcześniejsze „+3000 osobominut” liczyło długość slotu zamiast żądaneg
 
 | Prawdziwe API i baza | Dane demonstracyjne (oznaczone w UI) |
 |---|---|
-| sieć obiektów pilotażu, harmonogram, dopasowanie terminów, zdarzenia systemowe, urządzenia ESP32, automatyzacje ESP32, rejestracja urządzeń, kreator obiektu pilotażowego, zdjęcia, raport pilotażu, benchmark | centrum dowodzenia dużych obiektów MOSiR (pływalnia, lodowisko, hala, stadion), integracje BACnet/Modbus/MQTT, rekomendacje oszczędności, finanse/ROI, heatmapa obłożenia, incydenty, serwis, użytkownicy |
+| mapa sieci obiektów i KPI w Centrum dowodzenia (obiekty, rezerwacje dziś, urządzenia online, zdarzenia krytyczne, wykorzystanie okien, przychód 30 dni), sieć obiektów pilotażu, harmonogram, dopasowanie terminów, zdarzenia systemowe, urządzenia ESP32, automatyzacje ESP32, rejestracja urządzeń, kreator obiektu pilotażowego, zdjęcia, raport pilotażu, benchmark | sekcja „Energia, finanse i duże obiekty MOSiR” w Centrum dowodzenia (domyślnie zwinięta: pływalnia, lodowisko, hala, stadion), integracje BACnet/Modbus/MQTT, rekomendacje oszczędności, finanse/ROI, heatmapa obłożenia, incydenty, serwis, użytkownicy |
 
 Makieta pokazuje kierunek rozwoju (jeden panel dla całej infrastruktury MOSiR); w kodzie serwera istnieją adaptery `HTTP_POLL` i `VIRTUAL`.
 
@@ -336,7 +338,7 @@ Błędy API: `{ "error": { "code", "message", "details?" } }` — 401/403/404/40
 | **Pakiety** (`node --test`) | optymalizator (w tym wyczerpująca wyrocznia na losowych instancjach), symulator zamka, testy integracyjne przeciw prawdziwym handlerom |
 | **E2E** (Playwright: desktop, tablet, mobile) | ścieżka mieszkańca (wyszukanie → obiekt → slot → odrzucona, potem udana płatność → bilet z QR), 409 przy konflikcie slotu, furtka otwiera się dopiero po ACK, konflikt harmonogramu szkoły, panel operatora i dopasowanie vs FIFO, gmina tylko odczyt, przekierowanie bez logowania, pełny przepływ ESP32 (rejestracja, ACK, automatyzacja, awaria, wygaśnięcie, offline), kreator obiektu, brak poziomego scrolla na 375 px |
 
-Ostatni pełny przebieg (11.12.2026): **193/193 backend (Vitest na PostgreSQL), 78/78 testy pakietów (`node --test`), lint i typecheck bez błędów**; E2E: **64/64** (commit `bb0811e`), pętla ESP32 16/16. Uruchomienie: `npm run check` i `npm run test:e2e`.
+Ostatni pełny przebieg (11.12.2026): **193/193 backend (Vitest na PostgreSQL), 78/78 testy pakietów (`node --test`), lint i typecheck bez błędów**; E2E: **64/64** (commit `bb0811e`), pętla ESP32 16/16. Po zmianach interfejsu z 11.12 (nowe Centrum dowodzenia, zwinięta sekcja demo) zestawu E2E nie uruchamialiśmy ponownie — test Centrum dowodzenia szuka KPI „Moc sieci teraz”, który jest teraz w zwiniętej sekcji. Uruchomienie: `npm run check` i `npm run test:e2e`.
 
 ---
 
