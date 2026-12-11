@@ -326,7 +326,9 @@ export function useResidentData(state: ResidentState): ResidentData {
     api.bookings({ limit: 200 }).then(
       (r) => {
         if (!alive) return;
-        setBookings(r.items);
+        // „Moje bilety” = tylko rezerwacje zalogowanej osoby. Operator (wspólna sesja z panelem MOSiR w tej samej
+        // przeglądarce) dostaje z API wszystkie rezerwacje w systemie — bez tego filtra lista była zalana historią.
+        setBookings(r.items.filter((b) => b.userId === userId));
         setBookingsError(undefined);
         setBookingsLoading(false);
       },

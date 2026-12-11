@@ -44,7 +44,10 @@ export async function getDemoStageView(): Promise<DemoStageView> {
 async function cleanSlate(): Promise<{ removed: number; expiredHolds: number }> {
   return prisma.$transaction(async (tx) => {
     const holds = await tx.booking.updateMany({ where: { status: "HOLD" }, data: { status: "EXPIRED" } });
-    const ids = (await tx.booking.findMany({ where: { userId: DEMO_RESIDENT_ID }, select: { id: true } })).map((b) => b.id);
+    // konto demo mieszkańca + rezerwacje zrobione w aplikacji z kont personelu (wspólna sesja przeglądarki z panelem)
+    const ids = (
+      await tx.booking.findMany({ where: { OR: [{ userId: DEMO_RESIDENT_ID }, { user: { role: { not: "RESIDENT" } } }] }, select: { id: true } })
+    ).map((b) => b.id);
     const grantIds = (await tx.accessGrant.findMany({ where: { bookingId: { in: ids } }, select: { id: true } })).map((g) => g.id);
     await tx.accessCommand.deleteMany({ where: { grantId: { in: grantIds } } });
     await tx.accessGrant.deleteMany({ where: { id: { in: grantIds } } });
