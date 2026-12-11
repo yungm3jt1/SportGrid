@@ -6,6 +6,8 @@ Wyniki rozdzielone na: **A. oprogramowanie** (wykonane), **B. sprzęt** (niewyko
 
 ### A1. Optymalizator na zamrożonym zbiorze seeda
 
+> **Uwaga (11.12.2026): liczby w tej sekcji są historyczne** (zbiór przed korektą danych z 10.12 — 148 żądań). Aktualny, zamrożony wynik (v0.3) jest w `lib/contracts/fixtures/benchmark-snapshot.json` i w README: 151 żądań, optymalizator **62** vs FIFO **60**, uczestnicy **575 vs 534**, osobominuty gry **33 480 vs 31 020**. Test `tests/benchmark-consistency.test.ts` pilnuje zgodności API = plik = skrypt.
+
 Wejście: `lib/contracts/fixtures/optimizer-input.json` (eksport Agenta 2, seed 20261211, kotwica 2026-12-11), **SHA-256 `6dc426f610b06db0b9af51aea7653ec839322e46d39f6c1ab23566d483b602d9`**. Polecenie: `npm run benchmark:seed -w @sportgrid/optimizer`.
 
 | | Alokacja | FIFO |

@@ -137,7 +137,7 @@ export function NetworkOverview({ catalog }: { catalog: Catalog }) {
         facilityId: locks[0]?.facilityId ?? offline[0].facilityId,
       });
     }
-    for (const d of devs.filter((x) => x.online && x.batteryPercent != null && x.batteryPercent <= 20)) {
+    for (const d of devs.filter((x) => x.online && x.batteryPercent != null && x.batteryPercent < 20)) {
       out.push({
         key: `b-${d.id}`,
         severity: "warning",

@@ -17,9 +17,10 @@ export type OutputKind = "LIGHT" | "SERVO_ACCESS";
 export type OutputAction = "SET_OUTPUT" | "PULSE_SERVO";
 export type DeviceCommandStatus = "REQUESTED" | "DELIVERED" | "ACKED" | "FAILED" | "EXPIRED";
 export type CommandSource = "MANUAL" | "AUTOMATION";
-export type AutomationKind = "SCHEDULE" | "RULE";
+/** BOOKING [v0.5]: zapal przy check-inie (pierwsze otwarcie z biletu), zgaś N min po końcu rezerwacji, gdy obiekt wolny. */
+export type AutomationKind = "SCHEDULE" | "RULE" | "BOOKING";
 export type AutomationRunResult = "PENDING" | "ACKED" | "FAILED" | "EXPIRED" | "SKIPPED";
-export type AutomationTrigger = "SCHEDULE" | "RULE" | "MANUAL_TEST";
+export type AutomationTrigger = "SCHEDULE" | "RULE" | "MANUAL_TEST" | "CHECK_IN" | "BOOKING_END";
 export type ReportedOutputState = "ON" | "OFF" | "LOCKED" | "UNLOCKED" | "UNKNOWN";
 export type VerifiedOutputState = "ACTIVE" | "INACTIVE";
 
@@ -86,9 +87,11 @@ export const AutomationsQuery = z.object({ deviceId: idStr.optional() });
 export const CreateAutomationBody = z.object({
   outputId: idStr,
   name: z.string().min(2).max(80),
-  kind: z.enum(["SCHEDULE", "RULE"]),
+  kind: z.enum(["SCHEDULE", "RULE", "BOOKING"]),
   timeOfDay: hhmm.optional(),
   onLongerThanMin: z.number().int().min(1).max(1440).optional(),
+  /** BOOKING: minuty po końcu rezerwacji (0–240), domyślnie 5 */
+  offAfterBookingMin: z.number().int().min(0).max(240).optional(),
   requireNoBooking: z.boolean().optional(),
   baselineOnMin: z.number().int().min(1).max(1440).optional(),
   enabled: z.boolean().optional(),
@@ -100,6 +103,7 @@ export const UpdateAutomationBody = z
     name: z.string().min(2).max(80),
     timeOfDay: hhmm.nullable(),
     onLongerThanMin: z.number().int().min(1).max(1440).nullable(),
+    offAfterBookingMin: z.number().int().min(0).max(240).nullable(),
     requireNoBooking: z.boolean(),
     baselineOnMin: z.number().int().min(1).max(1440),
     enabled: z.boolean(),
@@ -272,8 +276,11 @@ export interface AutomationDto {
   kind: AutomationKind;
   timeOfDay: string | null;
   onLongerThanMin: number | null;
+  /** BOOKING: minuty po końcu rezerwacji */
+  offAfterBookingMin: number | null;
   requireNoBooking: boolean;
-  action: "OFF";
+  /** OFF = tylko wyłącza; ON_OFF = BOOKING (włącza przy check-inie, wyłącza po rezerwacji) */
+  action: "OFF" | "ON_OFF";
   baselineOnMin: number;
   enabled: boolean;
   lastRunAt: string | null;

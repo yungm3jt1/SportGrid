@@ -22,6 +22,8 @@ import { isDeviceOnline } from "../mappers";
 import { logEvent } from "./events";
 
 const UNLOCK_KINDS = new Set(["LOCK", "GATE", "TURNSTILE"]);
+/** Alert baterii zamka poniżej tego progu (PRD MOSiR: „alert poniżej 20%”). Ten sam próg w panelu. */
+export const BATTERY_LOW_PERCENT = 20;
 
 /** Powód, dla którego grant nie pozwala dziś na otwarcie (null = OK). Sprawdzany przy unlock i przy wydaniu. */
 async function grantProblem(
@@ -281,6 +283,8 @@ async function recordAck(
   at: Date,
   simulated = false,
 ): Promise<{ status: "ACKED" | "FAILED" }> {
+  // pierwsze potwierdzone otwarcie z biletu = check-in (ustawiane tylko przy świeżym ACK, nie przy duplikacie)
+  let checkInBookingId: string | null = null;
   const result = await prisma.$transaction(async (tx): Promise<{ status: "ACKED" | "FAILED" } | "EXPIRED"> => {
     await tx.$queryRaw`SELECT id FROM "AccessCommand" WHERE id = ${commandId} FOR UPDATE`;
     const c = await tx.accessCommand.findUnique({ where: { id: commandId } });
@@ -317,6 +321,7 @@ async function recordAck(
       await tx.device.update({ where: { id: device.id }, data: { doorState: input.doorState } });
     }
     const grant = await tx.accessGrant.findUnique({ where: { id: c.grantId }, select: { bookingId: true } });
+    if (status === "ACKED" && grant) checkInBookingId = grant.bookingId;
     await logEvent(tx, {
       facilityId: device.facilityId,
       type: status === "ACKED" ? "UNLOCK_ACKED" : "UNLOCK_FAILED",
@@ -336,6 +341,16 @@ async function recordAck(
     return { status };
   });
   if (result === "EXPIRED") throw new AppError("COMMAND_EXPIRED", "Polecenie wygasło");
+  if (checkInBookingId) {
+    // światło pod rezerwację (automatyzacje BOOKING); import dynamiczny — automation → control → access (cykl)
+    try {
+      const { onCheckIn } = await import("./automation");
+      await onCheckIn(checkInBookingId, at);
+    } catch (e) {
+      // automatyzacja nie może zepsuć otwarcia drzwi
+      console.error("[check-in]", checkInBookingId, e instanceof Error ? e.message : e);
+    }
+  }
   return result;
 }
 
@@ -360,7 +375,8 @@ export async function heartbeat(
     ...(battery !== undefined ? { batteryPercent: battery } : {}),
     ...(input.firmwareVersion ? { firmwareVersion: input.firmwareVersion } : {}),
   });
-  if (battery !== undefined && battery <= 15 && (device.batteryPercent ?? 100) > 15) {
+  // próg z wymagań MOSiR: alert poniżej 20% (jedno zdarzenie przy przejściu przez próg)
+  if (battery !== undefined && battery < BATTERY_LOW_PERCENT && (device.batteryPercent ?? 100) >= BATTERY_LOW_PERCENT) {
     await logEvent(prisma, {
       facilityId: device.facilityId,
       type: "DEVICE_BATTERY_LOW",

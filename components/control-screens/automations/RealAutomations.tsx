@@ -25,9 +25,10 @@ const RUN: Record<RunResult, [string, string]> = {
   EXPIRED: ["#F06363", "Wygasło — brak potwierdzenia"],
   SKIPPED: ["#8A8A93", "Pominięto"],
 };
-const TRIGGER: Record<string, string> = { SCHEDULE: "Harmonogram", RULE: "Reguła", MANUAL_TEST: "Uruchomienie testowe" };
+const TRIGGER: Record<string, string> = { SCHEDULE: "Harmonogram", RULE: "Reguła", MANUAL_TEST: "Uruchomienie testowe", CHECK_IN: "Check-in rezerwacji", BOOKING_END: "Koniec rezerwacji" };
 
 function triggerText(a: AutomationDto): string {
+  if (a.kind === "BOOKING") return `Check-in rezerwacji → zapal; ${a.offAfterBookingMin ?? 5} min po końcu, gdy obiekt wolny → zgaś`;
   return a.kind === "SCHEDULE" ? `Codziennie o ${a.timeOfDay ?? "—"}` : `Gdy włączone dłużej niż ${a.onLongerThanMin ?? "—"} min`;
 }
 
@@ -91,7 +92,7 @@ function Runs({ id }: { id: string }) {
 function EditForm({ a, onDone }: { a: AutomationDto; onDone: (changed: boolean) => void }) {
   const [name, setName] = useState(a.name);
   const [time, setTime] = useState(a.timeOfDay ?? "22:00");
-  const [mins, setMins] = useState(String(a.onLongerThanMin ?? 15));
+  const [mins, setMins] = useState(String(a.kind === "BOOKING" ? (a.offAfterBookingMin ?? 5) : (a.onLongerThanMin ?? 15)));
   const [baseline, setBaseline] = useState(String(a.baselineOnMin));
   const [noBooking, setNoBooking] = useState(a.requireNoBooking);
   const [busy, setBusy] = useState(false);
@@ -110,6 +111,8 @@ function EditForm({ a, onDone }: { a: AutomationDto; onDone: (changed: boolean) 
           ? "Godzina w formacie GG:MM."
           : a.kind === "RULE" && !(Number.isInteger(m) && m >= 1 && m <= 1440)
             ? "Próg: liczba całkowita 1–1440 min."
+            : a.kind === "BOOKING" && !(Number.isInteger(m) && m >= 0 && m <= 240)
+              ? "Opóźnienie: liczba całkowita 0–240 min."
             : !(Number.isInteger(b) && b >= 1 && b <= 1440)
               ? "Bazowy czas świecenia: 1–1440 min."
               : null;
@@ -119,8 +122,8 @@ function EditForm({ a, onDone }: { a: AutomationDto; onDone: (changed: boolean) 
     try {
       await controlApi.updateAutomation(a.id, {
         name: name.trim(),
-        ...(a.kind === "SCHEDULE" ? { timeOfDay: time } : { onLongerThanMin: m }),
-        requireNoBooking: noBooking,
+        ...(a.kind === "SCHEDULE" ? { timeOfDay: time } : a.kind === "RULE" ? { onLongerThanMin: m } : { offAfterBookingMin: m }),
+        ...(a.kind === "BOOKING" ? {} : { requireNoBooking: noBooking }),
         baselineOnMin: b,
       });
       onDone(true);
@@ -137,6 +140,8 @@ function EditForm({ a, onDone }: { a: AutomationDto; onDone: (changed: boolean) 
         <Field label="Nazwa reguły">{({ id }) => <Input id={id} value={name} onChange={(e) => setName(e.target.value)} />}</Field>
         {a.kind === "SCHEDULE" ? (
           <Field label="Godzina (Europe/Warsaw, zegar serwera)">{({ id }) => <Input id={id} type="time" className="mono" value={time} onChange={(e) => setTime(e.target.value)} />}</Field>
+        ) : a.kind === "BOOKING" ? (
+          <Field label="Zgaś po końcu rezerwacji, min">{({ id }) => <Input id={id} inputMode="numeric" className="mono" value={mins} onChange={(e) => setMins(e.target.value)} />}</Field>
         ) : (
           <Field label="Włączone dłużej niż, min">{({ id }) => <Input id={id} inputMode="numeric" className="mono" value={mins} onChange={(e) => setMins(e.target.value)} />}</Field>
         )}
@@ -220,8 +225,8 @@ function Row({ a, dev, serverNow, onChanged }: { a: AutomationDto; dev?: Control
           </div>
         </th>
         <td className="mut" style={sx("white-space:normal")}>
-          {triggerText(a)} → wyłącz
-          {a.requireNoBooking ? <span className="dim"> · tylko bez rezerwacji</span> : null}
+          {a.kind === "BOOKING" ? triggerText(a) : <>{triggerText(a)} → wyłącz</>}
+          {a.requireNoBooking && a.kind !== "BOOKING" ? <span className="dim"> · tylko bez rezerwacji</span> : null}
         </td>
         <td style={sx("white-space:normal;font-size:12px")} aria-live="polite">
           {a.lastRun ? (

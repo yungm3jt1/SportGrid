@@ -95,6 +95,7 @@ const REASONS: Record<string, string> = {
   CONFIG_MISMATCH: "ESP32 ma inną konfigurację GPIO (pobiera nową)",
   COMMAND_IN_PROGRESS: "inne polecenie dla tego wyjścia jest w toku",
   ALREADY_OFF: "wyjście już było wyłączone",
+  ALREADY_ON: "światło już było włączone",
   ACTIVE_BOOKING: "trwa aktywna rezerwacja",
   GPIO_CONFLICT: "konflikt numerów GPIO",
   GPIO_RESERVED: "GPIO 6–11 są zarezerwowane dla pamięci flash",

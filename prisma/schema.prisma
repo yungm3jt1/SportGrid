@@ -431,6 +431,8 @@ enum CommandSource {
 enum AutomationKind {
   SCHEDULE
   RULE
+  /// [v0.5] zapal przy check-inie, zgaś offAfterBookingMin po końcu rezerwacji, gdy obiekt wolny
+  BOOKING
 }
 
 enum AutomationRunResult {
@@ -521,6 +523,8 @@ model Automation {
   onLongerThanMin  Int?
   /// tylko gdy w strefie urządzenia nie ma teraz aktywnej rezerwacji
   requireNoBooking Boolean         @default(false)
+  /// BOOKING: ile minut po końcu rezerwacji zgasić światło (gdy obiekt jest wolny)
+  offAfterBookingMin Int?
   /// LIGHT: tylko "OFF"
   action           String          @default("OFF")
   /// SZACUNEK energii: ile minut światło świeciłoby bez automatyzacji

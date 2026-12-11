@@ -10,9 +10,10 @@ import { EmptyState } from "../ui/States";
 import { controlApi, type AutomationDto, type ControlOutput } from "./controlApi";
 import { CommandStatusBadge, ErrorLine, NumInput, RunResultBadge, Toggle, TxtInput } from "./shared";
 
-const TRIGGER: Record<string, string> = { SCHEDULE: "Harmonogram", RULE: "Reguła", MANUAL_TEST: "Uruchomienie testowe" };
+const TRIGGER: Record<string, string> = { SCHEDULE: "Harmonogram", RULE: "Reguła", MANUAL_TEST: "Uruchomienie testowe", CHECK_IN: "Check-in rezerwacji", BOOKING_END: "Koniec rezerwacji" };
 
 function triggerText(a: AutomationDto) {
+  if (a.kind === "BOOKING") return `Pod rezerwację: zapal przy check-inie, zgaś ${a.offAfterBookingMin ?? 5} min po końcu, gdy obiekt wolny`;
   return a.kind === "SCHEDULE" ? `Codziennie o ${a.timeOfDay}` : `Gdy włączone > ${a.onLongerThanMin} min`;
 }
 
@@ -90,7 +91,7 @@ function AutomationRow({ a, onChanged }: { a: AutomationDto; onChanged: () => vo
     <li className="py-3" data-testid={`automation-${a.id}`}>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-1">
-          <Toggle checked={a.enabled} disabled={busy === "toggle"} onChange={toggle} label={<span className="font-medium">{a.name}</span>} hint={`${triggerText(a)} → wyłącz ${a.outputKey}${a.requireNoBooking ? " · tylko bez aktywnej rezerwacji" : ""}`} />
+          <Toggle checked={a.enabled} disabled={busy === "toggle"} onChange={toggle} label={<span className="font-medium">{a.name}</span>} hint={a.kind === "BOOKING" ? `${triggerText(a)} · ${a.outputKey}` : `${triggerText(a)} → wyłącz ${a.outputKey}${a.requireNoBooking ? " · tylko bez aktywnej rezerwacji" : ""}`} />
           <p className="pl-6 text-xs text-ink-muted">
             Ostatnie wykonanie: {a.lastRun ? <>{formatDateTime(a.lastRun.firedAt)} <RunResultBadge result={a.lastRun.result} reason={a.lastRun.reason} /></> : "—"}
             {a.kind === "SCHEDULE" && a.nextRunAt && <> · Następne: {formatDateTime(a.nextRunAt)}</>}
@@ -120,7 +121,13 @@ function CreateAutomation({ outputs, onCreated }: { outputs: ControlOutput[]; on
   const lights = outputs.filter((o) => o.kind === "LIGHT");
   const [outputId, setOutputId] = useState(lights[0]?.id ?? "");
   const [name, setName] = useState("Wyłącz światło");
-  const [kind, setKind] = useState<"SCHEDULE" | "RULE">("SCHEDULE");
+  const [kind, setKindRaw] = useState<"SCHEDULE" | "RULE" | "BOOKING">("SCHEDULE");
+  // domyślna nazwa podąża za wyzwalaczem, dopóki operator jej nie zmienił
+  const setKind = (k: "SCHEDULE" | "RULE" | "BOOKING") => {
+    setKindRaw(k);
+    setName((n) => (n === "Wyłącz światło" || n === "Światło pod rezerwację" ? (k === "BOOKING" ? "Światło pod rezerwację" : "Wyłącz światło") : n));
+  };
+  const [offAfter, setOffAfter] = useState<number | "">(5);
   const [timeOfDay, setTime] = useState("22:00");
   const [onLonger, setOnLonger] = useState<number | "">(15);
   const [baseline, setBaseline] = useState<number | "">(60);
@@ -136,7 +143,8 @@ function CreateAutomation({ outputs, onCreated }: { outputs: ControlOutput[]; on
       !outputId ? "Brak wyjścia typu LIGHT." :
       name.trim().length < 2 ? "Podaj nazwę (min. 2 znaki)." :
       kind === "SCHEDULE" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(timeOfDay) ? "Godzina w formacie HH:MM." :
-      kind === "RULE" && (onLonger === "" || onLonger < 1 || onLonger > 1440) ? "Czas 1–1440 min." : null;
+      kind === "RULE" && (onLonger === "" || onLonger < 1 || onLonger > 1440) ? "Czas 1–1440 min." :
+      kind === "BOOKING" && (offAfter === "" || offAfter < 0 || offAfter > 240) ? "Opóźnienie 0–240 min." : null;
     setLocalErr(v);
     if (v) return;
     setBusy(true);
@@ -145,7 +153,7 @@ function CreateAutomation({ outputs, onCreated }: { outputs: ControlOutput[]; on
         outputId,
         name: name.trim(),
         kind,
-        ...(kind === "SCHEDULE" ? { timeOfDay } : { onLongerThanMin: Number(onLonger) }),
+        ...(kind === "SCHEDULE" ? { timeOfDay } : kind === "RULE" ? { onLongerThanMin: Number(onLonger) } : { offAfterBookingMin: Number(offAfter) }),
         requireNoBooking: noBooking,
         baselineOnMin: baseline === "" ? 60 : Number(baseline),
         enabled: true,
@@ -161,12 +169,23 @@ function CreateAutomation({ outputs, onCreated }: { outputs: ControlOutput[]; on
   if (!lights.length) return <p className="text-sm text-ink-muted">Automatyzacje dotyczą wyjść oświetlenia (LIGHT) — to urządzenie ich nie ma.</p>;
   return (
     <form onSubmit={submit} className="space-y-3 rounded-md border border-line p-3" aria-label="Nowa automatyzacja" noValidate>
-      <p className="text-sm font-semibold">Nowa automatyzacja: wyłącz oświetlenie</p>
+      <p className="text-sm font-semibold">Nowa automatyzacja oświetlenia</p>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <TxtInput label="Nazwa" value={name} onChange={setName} className="col-span-2" />
         <SelectField label="Wyjście" value={outputId} onChange={(e) => setOutputId(e.target.value)} options={lights.map((o) => ({ value: o.id, label: `${o.label} (GPIO ${o.gpio})` }))} />
-        <SelectField label="Wyzwalacz" value={kind} onChange={(e) => setKind(e.target.value as "SCHEDULE" | "RULE")} options={[{ value: "SCHEDULE", label: "Codziennie o godzinie" }, { value: "RULE", label: "Gdy włączone dłużej niż" }]} />
-        {kind === "SCHEDULE" ? (
+        <SelectField
+          label="Wyzwalacz"
+          value={kind}
+          onChange={(e) => setKind(e.target.value as "SCHEDULE" | "RULE" | "BOOKING")}
+          options={[
+            { value: "BOOKING", label: "Pod rezerwację (check-in → zapal, koniec → zgaś)" },
+            { value: "SCHEDULE", label: "Codziennie o godzinie" },
+            { value: "RULE", label: "Gdy włączone dłużej niż" },
+          ]}
+        />
+        {kind === "BOOKING" ? (
+          <NumInput label="Zgaś po końcu rezerwacji [min]" value={offAfter} min={0} max={240} onChange={setOffAfter} />
+        ) : kind === "SCHEDULE" ? (
           <label className="block text-xs text-ink-muted">
             Godzina (Europe/Warsaw, zegar serwera)
             <input type="time" className="mt-1 h-9 w-full rounded-md border border-line-strong bg-surface px-2 text-sm text-ink" value={timeOfDay} onChange={(e) => setTime(e.target.value)} />
@@ -175,10 +194,18 @@ function CreateAutomation({ outputs, onCreated }: { outputs: ControlOutput[]; on
           <NumInput label="Włączone dłużej niż [min]" value={onLonger} min={1} max={1440} onChange={setOnLonger} />
         )}
         <NumInput label="Bazowy czas świecenia [min] (do szacunku)" value={baseline} min={1} max={1440} onChange={setBaseline} />
-        <div className="col-span-2 flex items-end pb-1">
-          <Toggle checked={noBooking} onChange={setNoBooking} label="Tylko bez aktywnej rezerwacji w strefie" />
-        </div>
+        {kind !== "BOOKING" && (
+          <div className="col-span-2 flex items-end pb-1">
+            <Toggle checked={noBooking} onChange={setNoBooking} label="Tylko bez aktywnej rezerwacji w strefie" />
+          </div>
+        )}
       </div>
+      {kind === "BOOKING" && (
+        <p className="text-xs text-ink-muted">
+          Światło zapala się, gdy klient otworzy wejście biletem (check-in potwierdzony przez zamek) — no-show nie pali prądu. Gaśnie N min po końcu
+          rezerwacji, tylko gdy obiekt jest wolny (brak trwającej ani zaczynającej się w ciągu 15 min rezerwacji w strefie).
+        </p>
+      )}
       {localErr && <p role="alert" className="text-sm text-danger">{localErr}</p>}
       <ErrorLine error={error} />
       <Button type="submit" size="sm" loading={busy}>
@@ -213,7 +240,7 @@ export function AutomationsCard({ automations, outputs, serverNow, onChanged }: 
           />
         )}
         {automations.length === 0 ? (
-          !adding && <EmptyState title="Brak automatyzacji" description="Dodaj np. „Wyłącz światło codziennie o 22:00” lub „gdy włączone > 15 min”." />
+          !adding && <EmptyState title="Brak automatyzacji" description="Dodaj np. „Światło pod rezerwację”, „Wyłącz światło codziennie o 22:00” lub „gdy włączone > 15 min”." />
         ) : (
           <ul className="divide-y divide-line">
             {automations.map((a) => (
@@ -221,7 +248,7 @@ export function AutomationsCard({ automations, outputs, serverNow, onChanged }: 
             ))}
           </ul>
         )}
-        <p className="text-xs text-ink-muted">Automatyzacja wysyła do ESP32 polecenie „Wyłącz”. Wynik „Potwierdzone przez ESP32” pojawia się dopiero po ACK płytki; brak ACK = „Wygasło”.</p>
+        <p className="text-xs text-ink-muted">Automatyzacja wysyła do ESP32 polecenie „Włącz”/„Wyłącz”. Wynik „Potwierdzone przez ESP32” pojawia się dopiero po ACK płytki; brak ACK = „Wygasło”.</p>
       </div>
     </Card>
   );

@@ -543,3 +543,93 @@ describe("13. zgodność wsteczna i panel", () => {
     expect(manual.actorName).toBeTruthy();
   });
 });
+
+describe("14. światło pod rezerwację (BOOKING): check-in zapala, koniec rezerwacji gasi, gdy obiekt wolny", () => {
+  let autoId = "";
+  let bookingId = "";
+  let endAt = new Date(0);
+
+  /** Potwierdzona rezerwacja sali hall-01 (wszystkie strefy, także strefa ESP32) — bez przechodzenia przez HOLD. */
+  const booking = (startAt: Date, minutes: number) =>
+    prisma.booking.create({
+      data: { userId: "res-001", resourceId: "hall-01-main", startAt, endAt: new Date(startAt.getTime() + minutes * 60_000), partySize: 1, amountGrosze: 0, status: "CONFIRMED" },
+    });
+  const bookingRuns = () => prisma.automationRun.findMany({ where: { automationId: autoId }, orderBy: [{ firedAt: "asc" }, { id: "asc" }] });
+
+  it("tworzenie: kind BOOKING, domyślnie 5 min, zawsze „nie gaś w trakcie rezerwacji”, działa tylko dla LIGHT", async () => {
+    setClock(day(6), "21:00");
+    const bad = await call(ctlAutomations.POST, { as: OP, body: { outputId: SERVO, name: "Serwo", kind: "BOOKING" } });
+    expect(bad.status).toBe(422);
+    const c = await call(ctlAutomations.POST, { as: OP, body: { outputId: LED, name: "Światło pod rezerwację", kind: "BOOKING" } });
+    expect(c.status).toBe(201);
+    expect(c.body.automation).toMatchObject({ kind: "BOOKING", offAfterBookingMin: 5, requireNoBooking: true, action: "ON_OFF" });
+    autoId = c.body.automation.id;
+  });
+
+  it("check-in (potwierdzone otwarcie wejścia biletem) zapala światło — raz, idempotentnie", async () => {
+    await hb(ledState("OFF"));
+    const b = await booking(now(), 60);
+    bookingId = b.id;
+    endAt = b.endAt;
+    // prawdziwa ścieżka ACK zamka wejścia: grant + polecenie UNLOCK -> ackCommand -> check-in
+    const grant = await prisma.accessGrant.create({
+      data: { bookingId, authorizedZoneIds: ["hall-01-z-entrance", "hall-01-z-lockers", "hall-01-z-hall"], validFrom: now(), validUntil: endAt, codeHash: `test-${bookingId}`, codeCiphertext: "x" },
+    });
+    const cmd = await prisma.accessCommand.create({
+      data: { deviceId: "dev-hall-01-entrance", grantId: grant.id, userId: "res-001", requestId: `checkin-${bookingId}`, status: "PENDING", expiresAt: new Date(now().getTime() + 15_000) },
+    });
+    const { ackCommand } = await import("@/server/services/access");
+    const entrance = await prisma.device.findUniqueOrThrow({ where: { id: "dev-hall-01-entrance" } });
+    expect(await ackCommand(entrance, cmd.id, { result: "SUCCESS", doorState: "OPEN" }, now())).toEqual({ status: "ACKED" });
+
+    const runs = await bookingRuns();
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ slotKey: `checkin:${bookingId}`, trigger: "CHECK_IN", result: "PENDING" });
+    const sent = await prisma.deviceCommand.findUniqueOrThrow({ where: { id: runs[0].commandId! } });
+    expect(sent).toMatchObject({ action: "SET_OUTPUT", desiredState: "ON", source: "AUTOMATION" });
+    await deliverAndAck(sent.id, { key: "led", state: "ON", level: 1 });
+    expect((await prisma.automationRun.findUniqueOrThrow({ where: { id: runs[0].id } })).result).toBe("ACKED");
+
+    // drugie otwarcie w tej samej rezerwacji nie wysyła kolejnego polecenia
+    const { onCheckIn } = await import("@/server/services/automation");
+    expect(await onCheckIn(bookingId, now())).toBe(0);
+    expect(await bookingRuns()).toHaveLength(1);
+  });
+
+  it("w trakcie rezerwacji i 4 min po końcu światło się pali", async () => {
+    advanceTestClock(30 * 60_000);
+    await hb(ledState("ON"));
+    await runControlTick(now());
+    setClock(day(6), "22:04");
+    await hb(ledState("ON"));
+    await runControlTick(now());
+    expect(await bookingRuns()).toHaveLength(1);
+  });
+
+  it("5 min po końcu, ale za chwilę kolejna rezerwacja -> nie gasi (obiekt nie jest wolny)", async () => {
+    setClock(day(6), "22:05");
+    const nextB = await booking(new Date(endAt.getTime() + 15 * 60_000), 60);
+    await hb(ledState("ON"));
+    await runControlTick(now());
+    expect(await bookingRuns()).toHaveLength(1);
+    await prisma.booking.update({ where: { id: nextB.id }, data: { status: "CANCELLED", cancelledAt: now() } });
+  });
+
+  it("obiekt wolny -> polecenie OFF z wyzwalaczem BOOKING_END, potwierdzone przez ESP32", async () => {
+    advanceTestClock(10_000);
+    await hb(ledState("ON"));
+    await runControlTick(now());
+    const runs = await bookingRuns();
+    expect(runs).toHaveLength(2);
+    expect(runs[1]).toMatchObject({ slotKey: `end:${bookingId}`, trigger: "BOOKING_END" });
+    const sent = await prisma.deviceCommand.findUniqueOrThrow({ where: { id: runs[1].commandId! } });
+    expect(sent.desiredState).toBe("OFF");
+    await deliverAndAck(sent.id, { key: "led", state: "OFF", level: 0 });
+    // kolejne ticki nic nie robią
+    await hb(ledState("OFF"));
+    await runControlTick(now());
+    expect(await bookingRuns()).toHaveLength(2);
+    expect(await prisma.event.count({ where: { type: "AUTOMATION_FIRED", metadata: { path: ["automationId"], equals: autoId } } })).toBe(2);
+    await call(ctlAutomation.PATCH, { as: OP, method: "PATCH", params: { id: autoId }, body: { enabled: false } });
+  });
+});

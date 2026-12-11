@@ -24,7 +24,7 @@ function lastSeen(iso: string | null, now: number): string {
 }
 
 export function DeviceCard({ device, facility, zoneName, now, grouped }: { device: Device; facility?: Facility; zoneName: string; now: number; grouped?: boolean }) {
-  const lowBattery = device.batteryPercent != null && device.batteryPercent <= 20;
+  const lowBattery = device.batteryPercent != null && device.batteryPercent < 20;
   const hasSensor = device.capabilities.includes("DOOR_SENSOR");
   return (
     <li
@@ -56,7 +56,7 @@ function DeviceSummary({ devices }: { devices: Device[] }) {
   const stats = [
     { label: "Online", value: devices.filter((d) => d.online).length, tone: "text-ok" },
     { label: "Offline", value: devices.filter((d) => !d.online).length, tone: "text-danger" },
-    { label: "Niska bateria", value: devices.filter((d) => d.batteryPercent != null && d.batteryPercent <= 20).length, tone: "text-warn" },
+    { label: "Niska bateria", value: devices.filter((d) => d.batteryPercent != null && d.batteryPercent < 20).length, tone: "text-warn" },
     { label: "Drzwi otwarte (czujnik)", value: devices.filter((d) => d.capabilities.includes("DOOR_SENSOR") && d.doorState === "OPEN").length, tone: "text-warn" },
   ];
   return (
@@ -78,7 +78,7 @@ export function DevicesPanel({ facilities, pollMs = 5000, compact }: { facilitie
   const byId = new Map(facilities.map((f) => [f.id, f]));
   const zone = (d: Device) => byId.get(d.facilityId)?.zones.find((z) => z.id === d.zoneId)?.name ?? d.zoneId;
   const items = [...(q.data?.items ?? [])].sort((a, b) => Number(a.online) - Number(b.online) || a.facilityId.localeCompare(b.facilityId));
-  const shown = compact ? items.filter((d) => !d.online || (d.batteryPercent != null && d.batteryPercent <= 20)) : items;
+  const shown = compact ? items.filter((d) => !d.online || (d.batteryPercent != null && d.batteryPercent < 20)) : items;
 
   return (
     <Card>

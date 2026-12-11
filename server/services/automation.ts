@@ -21,6 +21,11 @@ import { activeCommandFor, expireDeviceCommands, insertCommand, toControlCommand
 /** Okno nadrabiania harmonogramu — restart serwera tuż po godzinie nie gubi wyłączenia. */
 export const SCHEDULE_CATCHUP_MS = 15 * 60_000;
 
+/** BOOKING: domyślnie gasimy 5 min po końcu rezerwacji (scenariusz S8 z wyzwania). */
+export const DEFAULT_OFF_AFTER_BOOKING_MIN = 5;
+/** BOOKING: obiekt jest „zajęty” także na tyle przed startem rezerwacji (bilet ważny od startu − 15 min). */
+export const BOOKING_EARLY_ENTRY_MS = 15 * 60_000;
+
 type AutomationFull = Automation & { output: DeviceOutput & { device: Device } };
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
@@ -66,8 +71,9 @@ async function toAutomationDto(a: Automation & { output: DeviceOutput }, at: Dat
     kind: a.kind,
     timeOfDay: a.timeOfDay,
     onLongerThanMin: a.onLongerThanMin,
+    offAfterBookingMin: a.offAfterBookingMin,
     requireNoBooking: a.requireNoBooking,
-    action: "OFF",
+    action: a.kind === "BOOKING" ? "ON_OFF" : "OFF",
     baselineOnMin: a.baselineOnMin,
     enabled: a.enabled,
     lastRunAt: iso(a.lastRunAt),
@@ -94,6 +100,12 @@ function checkKind(kind: Ctl.AutomationKind, timeOfDay: string | null | undefine
   if (kind === "RULE" && !onLongerThanMin) throw err.validation("Reguła wymaga onLongerThanMin (minuty)");
 }
 
+function describe(a: Pick<Automation, "kind" | "timeOfDay" | "onLongerThanMin" | "offAfterBookingMin">): string {
+  if (a.kind === "SCHEDULE") return `codziennie o ${a.timeOfDay}`;
+  if (a.kind === "RULE") return `gdy włączone > ${a.onLongerThanMin} min`;
+  return `pod rezerwację: zapal przy check-inie, zgaś ${a.offAfterBookingMin ?? DEFAULT_OFF_AFTER_BOOKING_MIN} min po końcu, gdy obiekt wolny`;
+}
+
 export async function createAutomation(user: User, body: Ctl.CreateAutomationInput, at: Date): Promise<Ctl.AutomationResponse> {
   const output = await prisma.deviceOutput.findUnique({ where: { id: body.outputId }, include: { device: true } });
   if (!output) throw err.notFound("Wyjście");
@@ -107,7 +119,10 @@ export async function createAutomation(user: User, body: Ctl.CreateAutomationInp
       kind: body.kind,
       timeOfDay: body.kind === "SCHEDULE" ? body.timeOfDay! : null,
       onLongerThanMin: body.kind === "RULE" ? body.onLongerThanMin! : null,
-      requireNoBooking: body.requireNoBooking ?? false,
+      offAfterBookingMin: body.kind === "BOOKING" ? (body.offAfterBookingMin ?? DEFAULT_OFF_AFTER_BOOKING_MIN) : null,
+      // BOOKING z definicji nie gasi w trakcie rezerwacji
+      requireNoBooking: body.kind === "BOOKING" ? true : (body.requireNoBooking ?? false),
+      action: body.kind === "BOOKING" ? "ON_OFF" : "OFF",
       baselineOnMin: body.baselineOnMin ?? 60,
       enabled: body.enabled ?? true,
       createdById: user.id,
@@ -122,8 +137,8 @@ export async function createAutomation(user: User, body: Ctl.CreateAutomationInp
     timestamp: at,
     actorId: user.id,
     deviceId: output.deviceId,
-    message: `Utworzono automatyzację „${a.name}” (${a.kind === "SCHEDULE" ? `codziennie o ${a.timeOfDay}` : `gdy włączone > ${a.onLongerThanMin} min`}) dla GPIO ${output.gpio}`,
-    metadata: { automationId: a.id, outputId: output.id, kind: a.kind, timeOfDay: a.timeOfDay, onLongerThanMin: a.onLongerThanMin, requireNoBooking: a.requireNoBooking },
+    message: `Utworzono automatyzację „${a.name}” (${describe(a)}) dla GPIO ${output.gpio}`,
+    metadata: { automationId: a.id, outputId: output.id, kind: a.kind, timeOfDay: a.timeOfDay, onLongerThanMin: a.onLongerThanMin, offAfterBookingMin: a.offAfterBookingMin, requireNoBooking: a.requireNoBooking },
   });
   return { automation: await toAutomationDto(a, at) };
 }
@@ -140,7 +155,8 @@ export async function updateAutomation(user: User, id: string, patch: Ctl.Update
       ...(patch.name !== undefined ? { name: patch.name } : {}),
       ...(patch.timeOfDay !== undefined ? { timeOfDay: patch.timeOfDay } : {}),
       ...(patch.onLongerThanMin !== undefined ? { onLongerThanMin: patch.onLongerThanMin } : {}),
-      ...(patch.requireNoBooking !== undefined ? { requireNoBooking: patch.requireNoBooking } : {}),
+      ...(a.kind === "BOOKING" && patch.offAfterBookingMin !== undefined ? { offAfterBookingMin: patch.offAfterBookingMin ?? DEFAULT_OFF_AFTER_BOOKING_MIN } : {}),
+      ...(a.kind !== "BOOKING" && patch.requireNoBooking !== undefined ? { requireNoBooking: patch.requireNoBooking } : {}),
       ...(patch.baselineOnMin !== undefined ? { baselineOnMin: patch.baselineOnMin } : {}),
       ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
     },
@@ -170,14 +186,20 @@ export async function listRuns(id: string, limit: number): Promise<Ctl.Automatio
 
 // ---------------- Wykonanie ----------------
 
-/** Czy w strefie urządzenia trwa teraz potwierdzona rezerwacja (nie gasimy światła ćwiczącym). */
-async function activeBookingInZone(device: Device, at: Date): Promise<boolean> {
+/** Rezerwacje „obsługiwane” przez urządzenie: ten sam obiekt i strefa urządzenia na ścieżce zasobu. */
+const coversDevice = (device: Device) => ({ facilityId: device.facilityId, requiredZoneIds: { has: device.zoneId } });
+
+/**
+ * Czy w strefie urządzenia trwa teraz potwierdzona rezerwacja (nie gasimy światła ćwiczącym).
+ * earlyMs > 0: obiekt jest zajęty także, gdy rezerwacja zaczyna się w ciągu earlyMs (wejście przed startem).
+ */
+async function activeBookingInZone(device: Device, at: Date, earlyMs = 0): Promise<boolean> {
   const n = await prisma.booking.count({
     where: {
       status: "CONFIRMED",
-      startAt: { lte: at },
+      startAt: { lte: new Date(at.getTime() + earlyMs) },
       endAt: { gt: at },
-      resource: { facilityId: device.facilityId, requiredZoneIds: { has: device.zoneId } },
+      resource: coversDevice(device),
     },
   });
   return n > 0;
@@ -187,7 +209,14 @@ async function activeBookingInZone(device: Device, at: Date): Promise<boolean> {
  * Jedno wykonanie automatyzacji dla slotu. Zwraca null, gdy slot już był obsłużony (unikalność).
  * SKIPPED też jest zapisywane (wiersz + zdarzenie) — każde wykonanie zostawia ślad w bazie.
  */
-export async function executeAutomation(a: AutomationFull, slotKey: string, trigger: Ctl.AutomationTrigger, at: Date, actorId: string | null = null): Promise<AutomationRun | null> {
+export async function executeAutomation(
+  a: AutomationFull,
+  slotKey: string,
+  trigger: Ctl.AutomationTrigger,
+  at: Date,
+  actorId: string | null = null,
+  desired: "ON" | "OFF" = "OFF",
+): Promise<AutomationRun | null> {
   // wstawienie slotu jako pierwsze (ON CONFLICT DO NOTHING): kto wstawił, ten wykonuje; reszta wychodzi.
   // Bez wyjątku P2002 — tick co 5 s w oknie nadrabiania nie zaśmieca logów błędami.
   const ins = await prisma.automationRun.createMany({
@@ -202,9 +231,11 @@ export async function executeAutomation(a: AutomationFull, slotKey: string, trig
     let skip: string | null = null;
     if (!output.enabled) skip = "OUTPUT_DISABLED";
     else if (device.adapter !== "HTTP_POLL") skip = "NOT_HTTP_POLL";
-    else if (a.requireNoBooking && (await activeBookingInZone(device, at))) skip = "ACTIVE_BOOKING";
+    // gaszenie: nigdy w trakcie rezerwacji (BOOKING — także tuż przed startem następnej)
+    else if (desired === "OFF" && a.requireNoBooking && (await activeBookingInZone(device, at, a.kind === "BOOKING" ? BOOKING_EARLY_ENTRY_MS : 0)))
+      skip = "ACTIVE_BOOKING";
     await expireDeviceCommands(at, device.id);
-    return await fireRun(a, run, slotKey, trigger, skip, at, actorId);
+    return await fireRun(a, run, slotKey, trigger, skip, at, actorId, desired);
   } catch (e) {
     // wiersz slotu już istnieje — nie może zostać na zawsze PENDING bez polecenia; zapisujemy porażkę
     await prisma.automationRun.updateMany({ where: { id: run.id, result: "PENDING", commandId: null }, data: { result: "FAILED", reason: "INTERNAL_ERROR" } });
@@ -212,7 +243,16 @@ export async function executeAutomation(a: AutomationFull, slotKey: string, trig
   }
 }
 
-async function fireRun(a: AutomationFull, run: AutomationRun, slotKey: string, trigger: Ctl.AutomationTrigger, skip: string | null, at: Date, actorId: string | null): Promise<AutomationRun> {
+async function fireRun(
+  a: AutomationFull,
+  run: AutomationRun,
+  slotKey: string,
+  trigger: Ctl.AutomationTrigger,
+  skip: string | null,
+  at: Date,
+  actorId: string | null,
+  desired: "ON" | "OFF",
+): Promise<AutomationRun> {
   const output = a.output;
   const device = output.device;
   const final = await prisma.$transaction(
@@ -223,14 +263,14 @@ async function fireRun(a: AutomationFull, run: AutomationRun, slotKey: string, t
         await tx.$queryRaw`SELECT id FROM "DeviceOutput" WHERE id = ${output.id} FOR UPDATE`;
         const fresh = await tx.deviceOutput.findUniqueOrThrow({ where: { id: output.id } });
         if (await activeCommandFor(tx, output.id)) reason = "COMMAND_IN_PROGRESS";
-        // tylko na podstawie stanu ZGŁOSZONEGO — nieznany/ON => wysyłamy OFF i czekamy na ACK
-        else if (fresh.reportedState === "OFF") reason = "ALREADY_OFF";
+        // tylko na podstawie stanu ZGŁOSZONEGO — nieznany => wysyłamy polecenie i czekamy na ACK
+        else if (fresh.reportedState === desired) reason = desired === "OFF" ? "ALREADY_OFF" : "ALREADY_ON";
         else {
           const c = await insertCommand(tx, {
             device,
             output: fresh,
             action: "SET_OUTPUT",
-            desiredState: "OFF",
+            desiredState: desired,
             durationMs: null,
             requestId: `auto:${a.id}:${slotKey}`,
             source: "AUTOMATION",
@@ -255,8 +295,10 @@ async function fireRun(a: AutomationFull, run: AutomationRun, slotKey: string, t
         deviceId: device.id,
         message: reason
           ? `Automatyzacja „${a.name}” pominięta (${reason})`
-          : `Automatyzacja „${a.name}”: wysłano wyłączenie GPIO ${output.gpio} — czeka na potwierdzenie ESP32`,
-        metadata: { automationId: a.id, runId: run.id, slotKey, trigger, commandId, result: reason ? "SKIPPED" : "PENDING", reason },
+          : `Automatyzacja „${a.name}”: wysłano ${desired === "ON" ? "włączenie" : "wyłączenie"} GPIO ${output.gpio}${
+              trigger === "CHECK_IN" ? " (check-in rezerwacji)" : trigger === "BOOKING_END" ? " (koniec rezerwacji, obiekt wolny)" : ""
+            } — czeka na potwierdzenie ESP32`,
+        metadata: { automationId: a.id, runId: run.id, slotKey, trigger, desired, commandId, result: reason ? "SKIPPED" : "PENDING", reason },
       });
       return r;
     },
@@ -302,6 +344,7 @@ async function dueSlot(a: AutomationFull, at: Date): Promise<string | null> {
     if (a.createdAt.getTime() > slot.getTime()) return null;
     return today;
   }
+  if (a.kind === "BOOKING") return dueBookingEnd(a, at);
   if (!a.onLongerThanMin || a.output.reportedState !== "ON") return null;
   // reguła bazuje na stanie ZGŁOSZONYM — przy ESP32 offline jest on nieaktualny, a polecenie i tak by wygasło.
   // Nie zużywamy slotu: reguła odpali, gdy płytka wróci i nadal zgłasza ON.
@@ -309,6 +352,58 @@ async function dueSlot(a: AutomationFull, at: Date): Promise<string | null> {
   const since = await onSince(a.output);
   if (!since || at.getTime() - since.getTime() < a.onLongerThanMin * 60_000) return null;
   return `on:${since.toISOString()}`;
+}
+
+/**
+ * BOOKING: rezerwacja w strefie urządzenia skończyła się ≥ offAfterBookingMin temu (w oknie nadrabiania),
+ * a obiekt jest teraz wolny → slot „end:<bookingId>”. Zajęty obiekt nie zużywa slotu — zgasi koniec kolejnej rezerwacji.
+ */
+async function dueBookingEnd(a: AutomationFull, at: Date): Promise<string | null> {
+  const device = a.output.device;
+  if (a.output.reportedState === "OFF") return null;
+  if (!isDeviceOnline(device, at)) return null;
+  const delayMs = (a.offAfterBookingMin ?? DEFAULT_OFF_AFTER_BOOKING_MIN) * 60_000;
+  const endBefore = new Date(at.getTime() - delayMs);
+  const ended = await prisma.booking.findFirst({
+    where: {
+      status: { in: ["CONFIRMED", "COMPLETED"] },
+      endAt: { lte: endBefore, gt: new Date(endBefore.getTime() - SCHEDULE_CATCHUP_MS) },
+      resource: coversDevice(device),
+    },
+    orderBy: [{ endAt: "desc" }, { id: "asc" }],
+  });
+  if (!ended) return null;
+  // automatyzacja utworzona po terminie wyłączenia nie gasi „wstecz”
+  if (a.createdAt.getTime() > ended.endAt.getTime() + delayMs) return null;
+  if (await activeBookingInZone(device, at, BOOKING_EARLY_ENTRY_MS)) return null;
+  return `end:${ended.id}`;
+}
+
+/**
+ * Check-in = pierwsze potwierdzone (ACK) otwarcie wejścia z biletu. Zapala światło BOOKING w strefach rezerwacji.
+ * Nikt nie przyszedł (no-show) → światło się nie pali. Idempotentne: slot „checkin:<bookingId>”.
+ * Błąd automatyzacji nie może zepsuć otwarcia — logujemy i wychodzimy.
+ */
+export async function onCheckIn(bookingId: string, at: Date): Promise<number> {
+  const booking = await prisma.booking.findUnique({ where: { id: bookingId }, include: { resource: true } });
+  if (!booking || booking.status !== "CONFIRMED") return 0;
+  const autos = await prisma.automation.findMany({
+    where: {
+      enabled: true,
+      kind: "BOOKING",
+      output: { kind: "LIGHT", device: { facilityId: booking.resource.facilityId, zoneId: { in: booking.resource.requiredZoneIds } } },
+    },
+    include: { output: { include: { device: true } } },
+  });
+  let fired = 0;
+  for (const a of autos) {
+    try {
+      if (await executeAutomation(a, `checkin:${bookingId}`, "CHECK_IN", at, booking.userId, "ON")) fired++;
+    } catch (e) {
+      console.error("[check-in light]", a.id, e instanceof Error ? e.message : e);
+    }
+  }
+  return fired;
 }
 
 /** Przejścia online→offline: jedno zdarzenie DEVICE_OFFLINE na utratę łącza (strażnik offlineLoggedAt). */
@@ -349,7 +444,8 @@ export async function runControlTick(at: Date, opts: { deviceId?: string } = {})
     try {
       const slot = await dueSlot(a, at);
       if (!slot) continue;
-      if (await executeAutomation(a, slot, a.kind === "SCHEDULE" ? "SCHEDULE" : "RULE", at)) fired++;
+      const trigger: Ctl.AutomationTrigger = a.kind === "SCHEDULE" ? "SCHEDULE" : a.kind === "RULE" ? "RULE" : "BOOKING_END";
+      if (await executeAutomation(a, slot, trigger, at)) fired++;
     } catch (e) {
       // jedna wadliwa automatyzacja nie blokuje pozostałych ani pollingu urządzenia
       console.error("[control-tick] automation", a.id, e instanceof Error ? e.message : e);
