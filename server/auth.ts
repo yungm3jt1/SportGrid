@@ -4,6 +4,7 @@
  *   Rola i zakres ZAWSZE z bazy — nigdy z query/body/nagłówków UI.
  * - Urządzenia: osobny token per urządzenie (w bazie tylko sha256), ograniczony do swojego deviceId.
  */
+import { isDemoModeEnabled } from "./config";
 import type { Device, User } from "@prisma/client";
 import type { Role } from "@/lib/contracts/domain";
 import { prisma } from "./db";
@@ -62,7 +63,9 @@ export async function requireUser(req: Request, roles?: readonly Role[]): Promis
 }
 
 export function sessionCookieHeader(token: string, expiresAt: Date): string {
-  const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
+  // Lokalne demo (DEMO_MODE + DEMO_DEPLOYMENT_ACK) chodzi po HTTP w sieci LAN (telefon → laptop) — ciasteczko
+  // z flagą Secure byłoby tam odrzucone i każde żądanie kończyłoby się „Wymagane logowanie”.
+  const secure = process.env.NODE_ENV === "production" && !isDemoModeEnabled() ? "; Secure" : "";
   return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Expires=${expiresAt.toUTCString()}${secure}`;
 }
 
