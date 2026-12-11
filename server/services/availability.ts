@@ -1,4 +1,5 @@
 import type { Facility, Resource, School } from "@prisma/client";
+import { isDemoStageOn } from "../demoStage";
 import type { Slot } from "@/lib/contracts/domain";
 import type { SchoolRules } from "@/lib/contracts/domain";
 import { prisma, type Tx } from "../db";
@@ -130,7 +131,8 @@ export function minNoticeMinutes(school: School): number {
 export function slotsForContext(ctx: ResourceContext, opts: SlotOptions): Slot[] {
   if (ctx.facility.status !== "ACTIVE") return [];
   const enforceNow = opts.enforceNow ?? true;
-  const earliest = enforceNow ? addMinutes(opts.now, minNoticeMinutes(ctx.school)) : null;
+  // tryb prezentacji: bez minimalnego wyprzedzenia (slot, który właśnie trwa, i tak odpada — liczy się start)
+  const earliest = enforceNow ? addMinutes(opts.now, isDemoStageOn() ? 0 : minNoticeMinutes(ctx.school)) : null;
   const out: Slot[] = [];
   for (const s of gridSlots(ctx.windows, ctx.resource.durationMinutes, ctx.facility.bufferMinutes)) {
     if (s.startAt < opts.from || s.startAt >= opts.to) continue;

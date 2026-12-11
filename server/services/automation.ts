@@ -453,3 +453,50 @@ export async function runControlTick(at: Date, opts: { deviceId?: string } = {})
   }
   return { expired, fired };
 }
+
+/**
+ * TRYB PREZENTACJI: każde potwierdzone otwarcie furtki z biletu włącza oświetlenie (LIGHT → ON) i impuls zamka
+ * (SERVO_ACCESS) na KAŻDYM podłączonym ESP32 — płytka na stole gra rolę oświetlenia i furtki boiska, niezależnie
+ * od tego, który obiekt kupiono. Te same polecenia i potwierdzenia (ACK) co w normalnej pracy; idempotentne po
+ * identyfikatorze otwarcia. Poza trybem prezentacji nie robi nic.
+ */
+export async function onStageOpen(accessCommandId: string, actorId: string | null, at: Date): Promise<number> {
+  const outputs = await prisma.deviceOutput.findMany({
+    where: { enabled: true, kind: { in: ["LIGHT", "SERVO_ACCESS"] }, device: { adapter: "HTTP_POLL" } },
+    include: { device: true },
+  });
+  let sent = 0;
+  for (const o of outputs) {
+    if (!isDeviceOnline(o.device, at)) continue;
+    try {
+      const done = await prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM "DeviceOutput" WHERE id = ${o.id} FOR UPDATE`;
+          if (await activeCommandFor(tx, o.id)) return false;
+          const fresh = await tx.deviceOutput.findUniqueOrThrow({ where: { id: o.id } });
+          const light = o.kind === "LIGHT";
+          if (light && fresh.reportedState === "ON") return false;
+          await insertCommand(tx, {
+            device: o.device,
+            output: fresh,
+            action: light ? "SET_OUTPUT" : "PULSE_SERVO",
+            desiredState: light ? "ON" : "UNLOCKED",
+            durationMs: light ? null : fresh.pulseMs,
+            requestId: `stage:${accessCommandId}:${o.id}`,
+            source: "AUTOMATION",
+            actorId,
+            automationId: null,
+            automationName: light ? "Oświetlenie boiska — check-in" : "Furtka — otwarcie biletem",
+            at,
+          });
+          return true;
+        },
+        { timeout: 15_000, maxWait: 10_000 },
+      );
+      if (done) sent++;
+    } catch (e) {
+      console.error("[stage-open]", o.id, e instanceof Error ? e.message : e);
+    }
+  }
+  return sent;
+}

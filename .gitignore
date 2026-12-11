@@ -27,3 +27,6 @@ lib/contracts/fixtures/*.full.json
 .next-demo/
 # wszystkie katalogi buildów Next (NEXT_DIST_DIR=.next-*)
 .next-*/
+
+# tryb prezentacji (Ustawienia operatora) — stan lokalny
+.demo-stage.json

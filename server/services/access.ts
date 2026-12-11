@@ -12,6 +12,7 @@
  * (do TTL). Anulowanie w tym oknie oznacza komendę jako FAILED, ale nie cofnie impulsu, który urządzenie
  * już wykonało. Urządzenie offline nie dostanie komendy; jej TTL wygaśnie — brak „fałszywego sukcesu”.
  */
+import { isDemoStageOn } from "../demoStage";
 import type { AccessCommand, Device, User } from "@prisma/client";
 import type * as C from "@/lib/contracts/domain";
 import type { CommandStatusResponse, NextCommandResponse } from "@/lib/contracts/api";
@@ -39,7 +40,8 @@ async function grantProblem(
   if (!grant) return "GRANT_NOT_FOUND";
   if (grant.revokedAt) return "GRANT_REVOKED";
   if (grant.booking.status !== "CONFIRMED") return "BOOKING_NOT_ACTIVE";
-  if (at < grant.validFrom) return "NOT_YET_VALID";
+  const stage = isDemoStageOn();
+  if (at < grant.validFrom && !stage) return "NOT_YET_VALID";
   if (at >= grant.validUntil) return "GRANT_EXPIRED";
   const facility = grant.booking.resource.facility;
   if (facility.id !== device.facilityId) return "WRONG_FACILITY";
@@ -54,7 +56,7 @@ async function grantProblem(
       endAt: { gt: at },
     },
   });
-  if (blocking > 0) return "SCHOOL_POLICY_BLOCK";
+  if (blocking > 0 && !stage) return "SCHOOL_POLICY_BLOCK";
   return null;
 }
 
@@ -112,7 +114,8 @@ export async function requestUnlock(
     throw new AppError(code, PROBLEM_MESSAGES[problem] ?? "Brak dostępu", { reason: problem });
   }
 
-  if (!isDeviceOnline(device, at)) {
+  // tryb prezentacji: zamek bez łączności obsługuje wbudowany adapter wirtualny (patrz processVirtual)
+  if (!isDeviceOnline(device, at) && !isDemoStageOn()) {
     await logEvent(prisma, {
       facilityId: device.facilityId,
       type: "DEVICE_OFFLINE_ACCESS_ATTEMPT",
@@ -196,8 +199,11 @@ async function expireCommands(db: Tx | typeof prisma, at: Date, where: { deviceI
  */
 async function processVirtual(command: AccessCommand & { device: Device }, at: Date) {
   const d = command.device;
-  if (d.adapter !== "VIRTUAL" || command.status !== "PENDING") return;
-  if (d.simulatedFault) return; // awaria: nic nie odpowie, komenda wygaśnie
+  const stage = isDemoStageOn();
+  // tryb prezentacji: zamek offline (np. wyłączony symulator) zachowuje się jak wirtualny i nie „psuje się”
+  const virtual = d.adapter === "VIRTUAL" || (stage && !isDeviceOnline(d, at));
+  if (!virtual || command.status !== "PENDING") return;
+  if (d.simulatedFault && !stage) return; // awaria: nic nie odpowie, komenda wygaśnie
   if (at.getTime() - command.createdAt.getTime() < config.virtualDeviceLatencyMs) return;
   if (command.expiresAt <= at) return;
   const problem = await grantProblem(prisma, command.grantId, d, at);
@@ -285,6 +291,7 @@ async function recordAck(
 ): Promise<{ status: "ACKED" | "FAILED" }> {
   // pierwsze potwierdzone otwarcie z biletu = check-in (ustawiane tylko przy świeżym ACK, nie przy duplikacie)
   let checkInBookingId: string | null = null;
+  let checkInActor: string | null = null;
   const result = await prisma.$transaction(async (tx): Promise<{ status: "ACKED" | "FAILED" } | "EXPIRED"> => {
     await tx.$queryRaw`SELECT id FROM "AccessCommand" WHERE id = ${commandId} FOR UPDATE`;
     const c = await tx.accessCommand.findUnique({ where: { id: commandId } });
@@ -321,7 +328,10 @@ async function recordAck(
       await tx.device.update({ where: { id: device.id }, data: { doorState: input.doorState } });
     }
     const grant = await tx.accessGrant.findUnique({ where: { id: c.grantId }, select: { bookingId: true } });
-    if (status === "ACKED" && grant) checkInBookingId = grant.bookingId;
+    if (status === "ACKED" && grant) {
+      checkInBookingId = grant.bookingId;
+      checkInActor = c.userId;
+    }
     await logEvent(tx, {
       facilityId: device.facilityId,
       type: status === "ACKED" ? "UNLOCK_ACKED" : "UNLOCK_FAILED",
@@ -344,8 +354,9 @@ async function recordAck(
   if (checkInBookingId) {
     // światło pod rezerwację (automatyzacje BOOKING); import dynamiczny — automation → control → access (cykl)
     try {
-      const { onCheckIn } = await import("./automation");
+      const { onCheckIn, onStageOpen } = await import("./automation");
       await onCheckIn(checkInBookingId, at);
+      if (isDemoStageOn()) await onStageOpen(commandId, checkInActor, at);
     } catch (e) {
       // automatyzacja nie może zepsuć otwarcia drzwi
       console.error("[check-in]", checkInBookingId, e instanceof Error ? e.message : e);

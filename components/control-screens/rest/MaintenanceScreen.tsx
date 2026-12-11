@@ -65,7 +65,7 @@ export function MaintenanceScreen() {
 
       {view === "list" ? (
         <div className="card">
-          <TableScroll minWidth={1180} label="Rejestr urządzeń i gwarancji">
+          <TableScroll minWidth={900} label="Rejestr urządzeń i gwarancji">
             <thead>
               <tr>
                 <th scope="col" style={{ width: "16%" }}>
@@ -100,8 +100,8 @@ export function MaintenanceScreen() {
             <tbody>
               {MAINT.map((m) => (
                 <tr key={m.eq}>
-                  <RowTh>{m.eq}</RowTh>
-                  <td>{ctl.fname(m.fac)}</td>
+                  <RowTh style={sx("white-space:normal")}>{m.eq}</RowTh>
+                  <td style={sx("white-space:normal")}>{ctl.fname(m.fac)}</td>
                   <td>
                     <div style={sx("display:flex;flex-direction:column")}>
                       <span className="mono">{m.war}</span>

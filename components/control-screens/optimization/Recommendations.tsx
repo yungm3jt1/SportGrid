@@ -74,7 +74,7 @@ export function Recommendations() {
       </div>
 
       <div style={sx("display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start")}>
-        <div className="card scr" style={sx("flex:999 1 560px")} tabIndex={0} role="region" aria-label="Lista rekomendacji">
+        <div className="card scr" style={sx("flex:999 1 780px;min-width:0")} tabIndex={0} role="region" aria-label="Lista rekomendacji">
           <table className="t" style={{ minWidth: 780 }}>
             <caption className="sgc-sr">Rekomendacje, posortowane wg: {SORTS.find((s) => s.k === state.oppSort)?.l}</caption>
             <thead>

@@ -20,6 +20,7 @@ import { PopCard, useDismiss } from "./Popover";
 import { href, NAV, screenOf, TITLES, type BadgeKey } from "./routes";
 import { NavIcon } from "./Table";
 import { DemoTag } from "./Tag";
+import { ThemeToggle } from "./ThemeToggle";
 
 export function ControlShell({ children }: { children: ReactNode }) {
   return (
@@ -203,6 +204,7 @@ function TopBar() {
       </select>
       <Clock />
       <Notifications />
+      <ThemeToggle />
       <UserBlock />
     </header>
   );

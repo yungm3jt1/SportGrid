@@ -12,7 +12,7 @@ import { MAPOPTS, POINTS } from "@/lib/demo/control/constants";
 import { NBSP, PL, plural, pluralN } from "@/lib/demo/control/format";
 import { PROTOCOLS, autoMapPoint, wizardPoints } from "@/lib/demo/control/state";
 import type { WizardState } from "@/lib/demo/control/types";
-import { WizardMap } from "./maps";
+import { LocationPicker } from "./LocationPicker";
 
 const STEPS = ["Podstawowe informacje", "Infrastruktura", "Integracje", "Parametry ekonomiczne", "Dostępność i sprzedaż", "Podsumowanie"];
 const TYPES = ["Pływalnia", "Hala sportowa", "Stadion", "Lodowisko", "Boisko", "Kompleks rekreacyjny", "Inny"];
@@ -273,13 +273,7 @@ export function WizardScreen() {
                 </span>
               )}
             </div>
-            <WizardMap pinned={w.pinned}>
-              {!w.pinned && (
-                <div style={sx("position:absolute;inset:0;display:flex;align-items:center;justify-content:center")}>
-                  <Btn onClick={() => setWiz({ pinned: true, lat: "51,2338", lng: "22,5512" })}>Wskaż lokalizację z adresu</Btn>
-                </div>
-              )}
-            </WizardMap>
+            <LocationPicker pinned={w.pinned} lat={w.lat} lng={w.lng} addr={w.addr} onPick={(lat, lng) => setWiz({ pinned: true, lat, lng })} />
           </section>
         </div>
       )}

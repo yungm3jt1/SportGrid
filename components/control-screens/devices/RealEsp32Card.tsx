@@ -75,7 +75,7 @@ export function RealEsp32Card() {
       ) : items.length === 0 ? (
         <Empty style={{ fontSize: 12.5 }}>Brak zarejestrowanych ESP32. Zarejestruj płytkę, aby sterować oświetleniem (LED) i zamkiem (serwo) z panelu.</Empty>
       ) : (
-        <TableScroll minWidth={1080} caption="Fizyczne sterowniki ESP32" label="Tabela fizycznych sterowników ESP32">
+        <TableScroll minWidth={960} caption="Fizyczne sterowniki ESP32" label="Tabela fizycznych sterowników ESP32">
           <thead>
             <tr>
               <th scope="col" style={{ width: "24%" }}>

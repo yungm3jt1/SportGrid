@@ -7,6 +7,7 @@ import { useSession } from "../auth/Session";
 import { Clock, UserBlock } from "../control-ui/Shell";
 import { Legacy } from "../control-ui/Page";
 import { DemoTag } from "../control-ui/Tag";
+import { ThemeToggle } from "../control-ui/ThemeToggle";
 import { useCatalog } from "@/lib/client/catalog";
 
 export interface NavItem {
@@ -121,6 +122,7 @@ export function StaffShell({ roleLabel, nav, children }: { roleLabel: string; na
             </span>
           </div>
           <Clock />
+          <ThemeToggle />
           <UserBlock />
         </header>
         <main id="sgc-main" className="sgc-main" tabIndex={-1}>

@@ -7,7 +7,7 @@
  */
 import "maplibre-gl/dist/maplibre-gl.css";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Map as MlMap, Marker } from "maplibre-gl";
 import { Kpi, KpiStrip, href, sx } from "@/components/control-ui";
 import { createSgMap, loadMaplibre } from "@/components/resident-app/map/style";
@@ -104,14 +104,20 @@ function facilityHealth(f: Facility, devices: Device[]): "crit" | "warn" | "ok" 
 }
 const HEALTH_COLOR = { crit: "#F06363", warn: "#E8A33D", ok: "#46C28E", none: "transparent" } as const;
 
-function markerEl(f: Facility, health: ReturnType<typeof facilityHealth>, onPick: () => void): HTMLButtonElement {
+interface MarkerHandlers {
+  onPick: () => void;
+  onHover: (on: boolean) => void;
+}
+
+function markerEl(f: Facility, health: ReturnType<typeof facilityHealth>, h: MarkerHandlers): HTMLButtonElement {
   const el = document.createElement("button");
   el.type = "button";
   el.className = "mk sgc-live-mk";
-  el.setAttribute("aria-label", `${f.name} — ${KIND_LABEL[f.kind]}`);
+  el.setAttribute("data-keep-colors", "");
+  el.setAttribute("aria-label", `${f.name} — ${KIND_LABEL[f.kind]}${f.origin.source === "PILOT" ? ", obiekt pilotażowy" : ""}`);
   el.dataset.facility = f.id;
   const pilot = f.origin.source === "PILOT";
-  const size = pilot ? 16 : 11;
+  const size = pilot ? 16 : 12;
   Object.assign(el.style, {
     width: `${size}px`,
     height: `${size}px`,
@@ -124,38 +130,101 @@ function markerEl(f: Facility, health: ReturnType<typeof facilityHealth>, onPick
   } satisfies Partial<CSSStyleDeclaration>);
   el.addEventListener("click", (e) => {
     e.stopPropagation();
-    onPick();
+    h.onPick();
   });
+  el.addEventListener("mouseenter", () => h.onHover(true));
+  el.addEventListener("mouseleave", () => h.onHover(false));
+  el.addEventListener("focus", () => h.onHover(true));
+  el.addEventListener("blur", () => h.onHover(false));
   return el;
 }
 
-function SidePanel({ f, data, onClose }: { f: Facility; data: LiveNetwork; onClose: () => void }) {
+const MAP_CSS = `
+.sgc-live-mk:focus-visible{outline:2px solid #7AA2F7;outline-offset:3px}
+.sgc-live-mk[data-selected="true"]{outline:2px solid #EDEDEF;outline-offset:3px;z-index:3}
+.sgc-live-panel{animation:sgcPanelIn 180ms ease-out both}
+@keyframes sgcPanelIn{from{transform:translateX(18px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion: reduce){.sgc-live-panel{animation:none}}
+`;
+
+/** Podpowiedź przy znaczniku (hover / fokus z klawiatury): zdjęcie, nazwa, rodzaj, źródło danych. */
+function Tooltip({ f, x, y }: { f: Facility; x: number; y: number }) {
+  return (
+    <div
+      id="cc-map-tip"
+      role="tooltip"
+      style={{
+        ...sx("position:absolute;width:176px;background:#111113;border:1px solid #2E2E33;border-radius:8px;overflow:hidden;pointer-events:none;z-index:4;box-shadow:0 8px 24px rgba(0,0,0,.45)"),
+        left: x,
+        top: y,
+        transform: "translate(-50%, calc(-100% - 14px))",
+      }}
+    >
+      {f.cover ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={f.cover.url} alt="" style={sx("display:block;width:100%;height:90px;object-fit:cover")} />
+      ) : (
+        <div aria-hidden="true" style={sx("height:90px;display:flex;align-items:center;justify-content:center;background:#18181B;color:#8A8A93;font-size:11.5px")}>
+          {KIND_LABEL[f.kind]}
+        </div>
+      )}
+      <div style={sx("padding:8px 10px;display:flex;flex-direction:column;gap:2px")}>
+        <span style={sx("font-size:12.5px;font-weight:600;color:#EDEDEF;white-space:normal;line-height:1.3")}>{f.shortName ?? f.name}</span>
+        <span style={sx("font-size:11px;color:#8A8A93")}>
+          {KIND_LABEL[f.kind]} · {f.origin.source === "PILOT" ? "Pilotaż" : "OpenStreetMap"}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ value, label, tone }: { value: string; label: string; tone?: string }) {
+  return (
+    <div style={sx("display:flex;flex-direction:column;gap:2px;padding:10px 12px;background:#0D0D0F;border:1px solid #1E1E22;border-radius:6px;min-width:0")}>
+      <span className="mono" style={{ ...sx("font-size:18px;font-weight:600;line-height:1.1"), color: tone ?? "#EDEDEF" }}>
+        {value}
+      </span>
+      <span style={sx("font-size:11px;color:#8A8A93")}>{label}</span>
+    </div>
+  );
+}
+
+function SidePanel({ f, data, onClose, closeRef }: { f: Facility; data: LiveNetwork; onClose: () => void; closeRef: RefObject<HTMLButtonElement | null> }) {
   const school = data.catalog.schoolById.get(f.schoolId);
   const devs = data.devices.filter((d) => d.facilityId === f.id);
+  const online = devs.filter((d) => d.online).length;
   const resIds = new Set(f.resources.map((r) => r.id));
   const today = data.today.filter((b) => resIds.has(b.resourceId));
+  const people = today.reduce((s, b) => s + b.partySize, 0);
   const crit = data.critical.filter((e) => e.facilityId === f.id);
-  const prices = f.resources.map((r) => r.priceGrossGrosze ?? 0).filter((p) => p > 0);
+  const prices = f.resources.map((r) => r.priceGrossGrosze ?? 0);
+  const paid = prices.filter((p) => p > 0);
+  const priceTxt = !prices.length ? "—" : paid.length ? zl(Math.min(...paid)) : "0 zł";
+  const titleId = `cc-panel-${f.id}`;
   return (
     <div
       data-testid="facility-panel"
+      className="sgc-live-panel"
       role="dialog"
-      aria-label={`Obiekt: ${f.name}`}
-      style={sx("position:absolute;top:10px;right:10px;bottom:10px;width:min(320px,calc(100% - 20px));background:#111113;border:1px solid #2E2E33;border-radius:8px;display:flex;flex-direction:column;overflow:auto;z-index:2")}
+      aria-modal="false"
+      aria-labelledby={titleId}
+      style={sx("position:absolute;top:10px;right:10px;bottom:10px;width:min(320px,calc(100% - 20px));background:#111113;border:1px solid #2E2E33;border-radius:8px;display:flex;flex-direction:column;overflow:auto;z-index:5")}
     >
       {f.cover && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={f.cover.url} alt="" style={sx("width:100%;height:120px;object-fit:cover;border-radius:8px 8px 0 0;flex:none")} />
       )}
-      <div style={sx("padding:12px 14px;display:flex;flex-direction:column;gap:10px")}>
+      <div style={sx("padding:14px;display:flex;flex-direction:column;gap:12px")}>
         <div className="row" style={sx("justify-content:space-between;align-items:flex-start;gap:8px")}>
-          <div style={sx("display:flex;flex-direction:column;gap:2px;min-width:0")}>
-            <span style={sx("font-weight:600;font-size:13.5px;white-space:normal")}>{f.name}</span>
+          <div style={sx("display:flex;flex-direction:column;gap:3px;min-width:0")}>
+            <h3 id={titleId} style={sx("margin:0;font-weight:600;font-size:14px;line-height:1.3;white-space:normal")}>
+              {f.name}
+            </h3>
             <span className="dim" style={sx("font-size:11.5px;white-space:normal")}>
               {KIND_LABEL[f.kind]} · {school?.name ?? f.schoolId}
             </span>
           </div>
-          <button type="button" className="btn bg bsm" onClick={onClose} aria-label="Zamknij panel">
+          <button ref={closeRef} type="button" className="btn bg bsm" onClick={onClose} aria-label="Zamknij panel">
             ✕
           </button>
         </div>
@@ -163,43 +232,40 @@ function SidePanel({ f, data, onClose }: { f: Facility; data: LiveNetwork; onClo
           <span className="tag tm">{f.origin.source === "PILOT" ? "Pilotaż" : "OpenStreetMap"}</span>
           <span className="tag tm">{f.status === "ACTIVE" ? "Czynny" : f.status === "MAINTENANCE" ? "Serwis" : "Wyłączony"}</span>
         </div>
-        <dl style={sx("display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:12px;margin:0")}>
-          <dt className="dim">Adres</dt>
-          <dd style={{ margin: 0 }}>{f.origin.addressVerified ? f.addressLabel : `${f.addressLabel} (do potwierdzenia)`}</dd>
-          <dt className="dim">Zasoby</dt>
-          <dd style={{ margin: 0 }}>
-            {f.resources.length}
-            {prices.length ? ` · od ${zl(Math.min(...prices))}` : ""}
-          </dd>
-          <dt className="dim">Dziś</dt>
-          <dd style={{ margin: 0 }}>
-            {today.length} {today.length === 1 ? "rezerwacja" : "rezerwacji"} · {today.reduce((s, b) => s + b.partySize, 0)} os.
-          </dd>
-          <dt className="dim">Urządzenia</dt>
-          <dd style={{ margin: 0 }}>
-            {devs.length ? `${devs.filter((d) => d.online).length}/${devs.length} online` : "brak (wejście z QR)"}
-          </dd>
-          {crit.length > 0 && (
-            <>
-              <dt className="dim">Alerty 24 h</dt>
-              <dd style={{ margin: 0, color: "#F58A8A" }}>{crit[0].message}</dd>
-            </>
-          )}
-        </dl>
+        <div role="group" aria-label="Statystyki obiektu" style={sx("display:grid;grid-template-columns:1fr 1fr;gap:6px")}>
+          <Stat value={String(today.length)} label="Rezerwacje dziś" />
+          <Stat value={String(people)} label="Osób dziś" />
+          <Stat
+            value={devs.length ? `${online}/${devs.length}` : "—"}
+            label={devs.length ? "Urządzenia online" : "Wejście z QR"}
+            tone={devs.length && online < devs.length ? "#F58A8A" : undefined}
+          />
+          <Stat value={priceTxt} label="Cena od" />
+        </div>
+        <p style={sx("margin:0;font-size:12px;color:#A1A1AA;white-space:normal")}>
+          {f.origin.addressVerified ? f.addressLabel : `${f.addressLabel} (adres do potwierdzenia)`}
+        </p>
+        {crit.length > 0 && (
+          <p style={sx("margin:0;font-size:12px;color:#F58A8A;white-space:normal;border-left:2px solid #F06363;padding-left:8px")}>{crit[0].message}</p>
+        )}
         {devs.length > 0 && (
-          <ul style={sx("list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px")}>
-            {devs.map((d) => (
-              <li key={d.id} className="row" style={sx("gap:8px;font-size:12px")}>
-                <span className="dot" aria-hidden="true" style={{ background: d.online ? "#46C28E" : "#F06363" }} />
-                <span style={sx("flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap")}>{d.name ?? d.id}</span>
-                {d.batteryPercent != null && (
-                  <span className="mono" style={{ color: d.batteryPercent < 20 ? "#E8A33D" : "#8A8A93" }}>
-                    {d.batteryPercent}%
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
+          <div style={sx("display:flex;flex-direction:column;gap:6px")}>
+            <span className="lbl">Urządzenia</span>
+            <ul style={sx("list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:5px")}>
+              {devs.map((d) => (
+                <li key={d.id} className="row" style={sx("gap:8px;font-size:12px")}>
+                  <span className="dot" aria-hidden="true" style={{ background: d.online ? "#46C28E" : "#F06363" }} />
+                  <span style={sx("flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap")}>{d.name ?? d.id}</span>
+                  <span className="sgc-sr">{d.online ? "online" : "offline"}</span>
+                  {d.batteryPercent != null && (
+                    <span className="mono" style={{ color: d.batteryPercent < 20 ? "#E8A33D" : "#8A8A93" }}>
+                      {d.batteryPercent}%<span className="sgc-sr"> baterii</span>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         <div className="row" style={sx("gap:8px;flex-wrap:wrap")}>
           <Link className="btn bsm" href={href.facility(f.id)}>
@@ -210,7 +276,7 @@ function SidePanel({ f, data, onClose }: { f: Facility; data: LiveNetwork; onClo
           </Link>
           {f.origin.osmUrl && (
             <a className="btn bg bsm" href={f.origin.osmUrl} target="_blank" rel="noreferrer">
-              OSM
+              OSM<span className="sgc-sr"> (otwiera się w nowej karcie)</span>
             </a>
           )}
         </div>
@@ -224,7 +290,10 @@ export function LiveMapCard({ data, loading }: { data: LiveNetwork | null; loadi
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
   const markers = useRef<Marker[]>([]);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  const openerRef = useRef<string>("");
   const [sel, setSel] = useState("");
+  const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null);
   const [mapFailed, setMapFailed] = useState(false);
   const [ready, setReady] = useState(false);
 
@@ -243,6 +312,7 @@ export function LiveMapCard({ data, loading }: { data: LiveNetwork | null; loadi
         const map = createSgMap(ml, box.current, { interactive: true, zoom: 11.6 });
         if (!map) return setMapFailed(true);
         map.addControl(new ml.NavigationControl({ showCompass: false }), "bottom-right");
+        map.on("movestart", () => setHover(null));
         mapRef.current = map;
         setReady(true);
       })
@@ -263,9 +333,21 @@ export function LiveMapCard({ data, loading }: { data: LiveNetwork | null; loadi
     void loadMaplibre().then((ml) => {
       if (cancelled) return;
       markers.current.forEach((m) => m.remove());
-      markers.current = points.map((f) =>
-        new ml.Marker({ element: markerEl(f, facilityHealth(f, devByFac.get(f.id) ?? []), () => setSel(f.id)) }).setLngLat([f.coordinates!.lng, f.coordinates!.lat]).addTo(map),
-      );
+      markers.current = points.map((f) => {
+        const lngLat: [number, number] = [f.coordinates!.lng, f.coordinates!.lat];
+        const el = markerEl(f, facilityHealth(f, devByFac.get(f.id) ?? []), {
+          onPick: () => {
+            openerRef.current = f.id;
+            setSel(f.id);
+          },
+          onHover: (on) => {
+            if (!on) return setHover((h) => (h?.id === f.id ? null : h));
+            const p = map.project(lngLat);
+            setHover({ id: f.id, x: p.x, y: p.y });
+          },
+        });
+        return new ml.Marker({ element: el }).setLngLat(lngLat).addTo(map);
+      });
       if (markers.current.length && !map.getCanvas().dataset.fitted) {
         const b = new ml.LngLatBounds();
         points.forEach((f) => b.extend([f.coordinates!.lng, f.coordinates!.lat]));
@@ -278,21 +360,43 @@ export function LiveMapCard({ data, loading }: { data: LiveNetwork | null; loadi
     };
   }, [ready, points, devByFac]);
 
+  // zaznaczenie + aria-describedby dla podpowiedzi
   useEffect(() => {
     for (const m of markers.current) {
       const el = m.getElement();
-      const on = el.dataset.facility === sel;
-      el.style.outline = on ? "2px solid #EDEDEF" : "none";
-      el.style.outlineOffset = "3px";
-      el.style.zIndex = on ? "3" : "";
+      el.dataset.selected = el.dataset.facility === sel ? "true" : "false";
+      if (hover && el.dataset.facility === hover.id) el.setAttribute("aria-describedby", "cc-map-tip");
+      else el.removeAttribute("aria-describedby");
     }
+  }, [sel, hover]);
+
+  useEffect(() => {
     const f = sel ? data?.catalog.facilityById.get(sel) : undefined;
     if (f?.coordinates && mapRef.current) mapRef.current.easeTo({ center: [f.coordinates.lng, f.coordinates.lat], duration: 400 });
+    if (sel) closeRef.current?.focus({ preventScroll: true });
   }, [sel, data?.catalog]);
 
+  const close = useCallback(() => {
+    const opener = openerRef.current;
+    setSel("");
+    // fokus wraca na znacznik, który otworzył panel
+    requestAnimationFrame(() => markers.current.find((m) => m.getElement().dataset.facility === opener)?.getElement().focus());
+  }, []);
+
+  useEffect(() => {
+    if (!sel) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [sel, close]);
+
   const selected = sel && data ? data.catalog.facilityById.get(sel) : undefined;
+  const hovered = hover && hover.id !== sel && data ? data.catalog.facilityById.get(hover.id) : undefined;
   return (
     <section className="card" aria-labelledby="cc-map-h">
+      <style>{MAP_CSS}</style>
       <div className="ch">
         <div className="row" style={sx("gap:10px;flex-wrap:wrap")}>
           <h2 className="ct" id="cc-map-h" style={{ margin: 0 }}>
@@ -303,32 +407,44 @@ export function LiveMapCard({ data, loading }: { data: LiveNetwork | null; loadi
             Lublin · {points.length} obiektów
           </span>
         </div>
-        <div className="row" style={sx("gap:12px;flex-wrap:wrap;font-size:11.5px;color:#A1A1AA")} aria-label="Legenda mapy">
+        <ul className="row" style={sx("gap:12px;flex-wrap:wrap;font-size:11.5px;color:#A1A1AA;list-style:none;margin:0;padding:0")} aria-label="Legenda mapy">
           {(["POOL", "PITCH", "HALL"] as const).map((k) => (
-            <span key={k} className="row" style={sx("gap:5px")}>
+            <li key={k} className="row" style={sx("gap:5px")}>
               <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: "50%", background: KIND_COLOR[k], display: "inline-block" }} />
               {KIND_LABEL[k]}
-            </span>
+            </li>
           ))}
-          <span className="row" style={sx("gap:5px")}>
+          <li className="row" style={sx("gap:5px")}>
             <span aria-hidden="true" style={{ width: 11, height: 11, borderRadius: "50%", border: "2px solid #EDEDEF", display: "inline-block" }} />
             Pilotaż
-          </span>
-          <span className="row" style={sx("gap:5px")}>
+          </li>
+          <li className="row" style={sx("gap:5px")}>
             <span aria-hidden="true" style={{ width: 11, height: 11, borderRadius: "50%", boxShadow: "0 0 0 3px #F0636366", display: "inline-block" }} />
             Urządzenie offline
-          </span>
-        </div>
+          </li>
+        </ul>
       </div>
       <div style={sx("position:relative;height:440px;background:#0C0C0E;border-radius:0 0 8px 8px;overflow:hidden")}>
-        <div ref={box} style={sx("position:absolute;inset:0")} aria-label="Mapa obiektów sportowych Lublina" role="region" />
+        <div
+          ref={box}
+          style={sx("position:absolute;inset:0")}
+          aria-label="Mapa obiektów sportowych Lublina. Tabulator przechodzi po znacznikach, Enter otwiera szczegóły, Escape zamyka."
+          role="region"
+        />
         {(loading || mapFailed) && (
           <div role="status" style={sx("position:absolute;left:12px;bottom:12px;font-size:12px;color:#8A8A93")}>
             {mapFailed ? "Mapa niedostępna w tej przeglądarce (brak WebGL)." : "Ładowanie obiektów…"}
           </div>
         )}
-        {selected && data && <SidePanel f={selected} data={data} onClose={() => setSel("")} />}
+        {hovered && hover && <Tooltip f={hovered} x={hover.x} y={hover.y} />}
+        {selected && data && <SidePanel key={selected.id} f={selected} data={data} onClose={close} closeRef={closeRef} />}
       </div>
     </section>
   );
+}
+
+/** Samodzielna mapa obiektów z systemu (np. widok „Mapa” na liście Obiekty). */
+export function LiveMap() {
+  const q = useLiveNetwork();
+  return <LiveMapCard data={q.data ?? null} loading={q.loading} />;
 }

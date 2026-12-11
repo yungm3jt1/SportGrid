@@ -7,7 +7,7 @@
  */
 import { Btn, BtnLink, Chip, Dot, Kvl, PageHead, RowLink, RowTh, Screen, Seg, SrOnly, TableScroll, href, sx, useControl } from "@/components/control-ui";
 import { PL, pluralN } from "@/lib/demo/control/format";
-import { FacilitiesMap } from "./maps";
+import { LiveMap } from "../cc/LiveNetwork";
 import { PilotFacilitiesSection } from "./PilotFacilities";
 
 const TYPES = ["Pływalnia", "Hala sportowa", "Stadion", "Lodowisko", "Boisko", "Kompleks rekreacyjny", "Inny"] as const;
@@ -75,7 +75,7 @@ export function FacilitiesScreen() {
 
       {s.fView === "list" ? (
         <div className="card">
-          <TableScroll minWidth={1100} label="Lista obiektów">
+          <TableScroll minWidth={960} label="Lista obiektów">
             <thead>
               <tr>
                 <th scope="col" style={{ width: "20%" }}>
@@ -144,39 +144,7 @@ export function FacilitiesScreen() {
           {rows.length === 0 && <div style={sx("padding:24px;color:#8A8A93")}>Brak obiektów spełniających kryteria wyszukiwania.</div>}
         </div>
       ) : (
-        <div style={sx("display:flex;flex-wrap:wrap;gap:16px")}>
-          <FacilitiesMap facs={facs} selected={s.mapSel} onPick={(id) => setUi({ mapSel: id })} />
-          <section className="card" aria-label="Zaznaczony obiekt" aria-live="polite" style={sx("flex:1 1 300px;align-self:flex-start")}>
-            {ms ? (
-              <>
-                <div style={sx("padding:14px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid #222226")}>
-                  <h2 style={sx("font-weight:600;font-size:15px")}>{ms.name}</h2>
-                  <span className="dim" style={{ fontSize: 12 }}>
-                    {ms.type} · {ms.addr}
-                  </span>
-                  <Chip style={{ alignSelf: "flex-start" }}>
-                    <Dot css={ms.dot} />
-                    {ms.stL}
-                  </Chip>
-                </div>
-                <div style={sx("padding:4px 14px")}>
-                  <Kvl label="Zużycie teraz" value={ms.kwTxt} />
-                  <Kvl label="Obłożenie" value={ms.occTxt} />
-                  <Kvl label="Koszt mediów dziś" value={ms.costTxt} />
-                  <Kvl label="Kierownik" value={ms.mgr} mono={false} />
-                  <Kvl label="Godziny" value={ms.hours} />
-                </div>
-                <div style={sx("padding:10px 14px 14px")}>
-                  <BtnLink href={href.facility(ms.id)} variant="primary" style={{ width: "100%" }}>
-                    Otwórz obiekt
-                  </BtnLink>
-                </div>
-              </>
-            ) : (
-              <div style={sx("padding:20px;color:#8A8A93")}>Wybierz obiekt na mapie</div>
-            )}
-          </section>
-        </div>
+        <LiveMap />
       )}
 
       <PilotFacilitiesSection />

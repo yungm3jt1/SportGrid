@@ -8,6 +8,19 @@
 
 Szkolne baseny, sale i Orliki po 15:00 stoją puste. **SPORTGRID pozwala MOSiR sprzedawać te godziny mieszkańcom z telefonu i wpuszczać ich bez woźnego** — szkoła ma pierwszeństwo, MOSiR obsługuje wszystko z jednego panelu.
 
+## 1a. SERCE PROJEKTU — algorytm równoważenia (tego się naucz najlepiej)
+
+**Problem to nie brak obiektów, tylko źle rozłożony ruch.** Dowód z researchu: w 2025 r. **Aqua Lublin +22% wejść, a Strefa H2O — w tym samym budynku — −13%**, Słoneczny Wrotków −40% (Jawny Lublin). Rzecznik MOSiR: w godzinach niskiego obłożenia „koszty są takie same, a przychody minimalne”.
+
+**Równoważymy na dwóch osiach:**
+1. **W przestrzeni — ranking „Polecany” (aplikacja mieszkańca).** Wynik obiektu = 70% *o ile jest luźniejszy od średniej* + 30% *jak blisko*. Pusty obiekt blisko domu idzie na górę. Każdy taki wybór = godzina sprzedana tam, gdzie inaczej przepadłaby za darmo.
+2. **W czasie — dopasowanie terminów (panel MOSiR → Optymalizacja → Dopasowanie terminów).** Bierze wszystkie zgłoszenia grup naraz, elastyczne przesuwa do pustych okien, sztywne zostawia, szanuje lekcje, ratowników, pojemność. Dowodzi, że wybrał najlepszy układ dla każdego dnia, i tłumaczy każdą decyzję. **575 vs 534 osób = +41 (~+8%) z tych samych obiektów** (dane testowe).
+3. **Następny krok (jeszcze nie w kodzie): ceny poza szczytem** sterowane tym samym obłożeniem, w korytarzu zatwierdzonym przez zarząd. Research: podwyżka „na płasko” o 30% = 10% klientów mniej; lepiej różnicować ceny w czasie.
+
+**Liczby do pieniędzy:** +1% przychodu Aqua Lublin z godzin poza szczytem ≈ **10,7 tys. zł/mies.** (szacunek z 9,6 mln zł za I–IX 2025). Światło to tylko dowód sprzętu — Orlik świeci za ok. 2,4–4 zł/h.
+
+**Uwaga na pytanie „Orliki nie są MOSiR-u”:** zgadza się — 13 Orlików i 80 sal szkolnych prowadzi Wydział Sportu UM. System jest dla miasta i MOSiR jako operatora pilotażu, a ten sam algorytm równoważy też duże obiekty MOSiR (Aqua Lublin ↔ Strefa H2O).
+
 ## 2. Kto jest kim (role)
 
 | Rola | Za co odpowiada | Co widzi w systemie |
@@ -26,8 +39,7 @@ Szkolne baseny, sale i Orliki po 15:00 stoją puste. **SPORTGRID pozwala MOSiR s
    - **Nie zapłaci w 15 minut → rezerwacja „wygasła”, slot wraca do sprzedaży, kod nigdy nie powstaje** (scenariusz S2).
 5. **Dostaje bilet z kodem i QR.** Kod działa **tylko w godzinach rezerwacji** (od 15 min przed do 15 min po) i **tylko dla stref tej rezerwacji** (wejście → szatnia → sala, nie reszta szkoły).
 6. **Klika „Otwórz”** → serwer wysyła polecenie do zamka → **sukces dopiero, gdy zamek potwierdzi**. Jak zamek nie odpowie w 15 s — „nie udało się”, plan B, alert u dyspozytora. **Nigdy nie udajemy, że się otworzyło.**
-7. **Check-in = pierwsze otwarcie** → **światło na obiekcie zapala się samo** (ESP32 na stole: LED = światło).
-8. **5 minut po końcu rezerwacji, jeśli obiekt jest wolny → światło gaśnie samo.** Jak za chwilę jest następna rezerwacja — nie gaśnie. Jak nikt nie przyszedł — w ogóle się nie zapaliło.
+7. **Check-in = pierwsze otwarcie** → światło zapala się samo, 5 min po końcu (gdy obiekt wolny) gaśnie. Pokazujcie to 10 s jako dowód, że system steruje prawdziwym sprzętem — **nie jako główną atrakcję**.
 
 ## 4. Panel MOSiR — co jest czym (żeby się nie zgubić)
 
@@ -52,6 +64,19 @@ Szkolne baseny, sale i Orliki po 15:00 stoją puste. **SPORTGRID pozwala MOSiR s
 5. **Zero no-show na blokadach.** Nieopłacone sloty wracają do sprzedaży po 15 min.
 6. **Skalowanie bez programisty.** Nowy obiekt dodaje się kreatorem w panelu (szkoła → obiekt → godziny → zamek → aktywuj). Z 5 obiektów na 40 tą samą ścieżką.
 7. **Gmina dostaje KPI** (+50% popołudni — cel pilotażu) w raporcie, bez Excela.
+8. **Gwarancje i przeglądy — mamy twarde źródło.** **NIK (raport P/20/068)** ustalił, że MOSiR nie korzystał z 60-miesięcznej gwarancji wykonawcy Aqua Lublin obejmującej przeglądy i zlecał serwis firmom zewnętrznym: **441,8 tys. zł w latach 2016–2019** (90,9 tys. zł w 2016, 194,8 tys. zł w 2019). Nasz ekran „Przeglądy i gwarancje” pokazuje mechanizm, który temu zapobiega (dziś na danych demo). Mów z szacunkiem: „nie wytykamy — przy wielu obiektach nikt nie upilnuje terminów w segregatorze, system tak”.
+
+### Twarde liczby o MOSiR z researchu (źródła publiczne)
+| Fakt | Liczba | Źródło |
+|---|---|---|
+| Serwis Aqua Lublin opłacony mimo gwarancji | 441,8 tys. zł (2016–2019) | NIK P/20/068 |
+| Prąd | ok. 8,6 mln zł/rok (2023; w 2019: 3,5 mln); plan 2026: 8 mln zł | Jawny Lublin; plan zamówień MOSiR 2026 |
+| Strata netto spółki | 5,6 mln zł (2024) | Jawny Lublin 8.07.2025 |
+| Dopłata miasta | 28,5 mln zł (2024); umowa 377 mln zł do 2033 | Jawny Lublin 2025 |
+| Zatrudnienie | 222 osoby, 14,6 mln zł wynagrodzeń (2023) | Jawny Lublin 29.11.2023 |
+| NIK zaleca kwartalną ocenę wykorzystania obiektów sportowych | — | NIK P/22/017 |
+
+**Uwaga:** samo światło na jednym Orliku to mała kwota (ok. 150–240 zł/mies. wg researchu). Światło = dowód, że automatyka działa. Duże pieniądze to puste godziny, etaty, gwarancje i energia całej sieci.
 
 ## 6. Scenariusze z wyzwania — co mamy
 
@@ -98,6 +123,9 @@ One nie mają modelu „szkoła ma pierwszeństwo, MOSiR operuje”, nie steruj�
 
 **„Ile kosztuje wdrożenie?”**
 Kod jest gotowy. Koszt to zamki (np. TTLock, rekomendowany w dokumentacji MOSiR), bramka płatności i hosting. Tam, gdzie nie ma automatyki, sterownik ESP32 kosztuje kilkadziesiąt złotych.
+
+**„Skąd macie liczby o MOSiR?”**
+Z publicznych źródeł: raport NIK P/20/068 (gwarancja Aqua Lublin), plan zamówień MOSiR na 2026, artykuły Jawnego Lublina o finansach spółki. Plik z linkami: „Centrum zarządzania MOSiR Lublin.md”.
 
 **„Czego świadomie nie zrobiliście?”**
 Prawdziwej bramki płatności, logowania Google/Apple, kodów cyklicznych dla klubów, domofonu. Woleliśmy dokończyć jeden przepływ od rezerwacji do zapalonego światła na prawdziwym sprzęcie niż mieć sześć niedokończonych ekranów.

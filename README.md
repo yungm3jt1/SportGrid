@@ -173,6 +173,7 @@ Logowanie demo jednym kliknięciem (`DEMO_MODE=true`). Rola zawsze z bazy, nigdy
 
 - **Prawdziwa bramka płatności i ESOK** — mock z idempotencją i statusami (`SUCCEEDED`/`FAILED`/`REFUNDED`); podłączenie PayU/P24 to wymiana adaptera, nie przebudowa.
 - **OAuth Google/Apple** — logowanie demo; model sesji (token hash w bazie, cookie httpOnly) jest gotowy pod dostawcę tożsamości.
+- **Fizyczny zamek na serwie SG90** — był w planach i jest obsłużony w kodzie (wyjście `SERVO_ACCESS` na GPIO 18, polecenia z ACK, impuls przy otwarciu furtki), ale w trakcie hackathonu spaliliśmy serwo 🙃. Na demo furtka jest więc symulowana w aplikacji (wirtualny zamek z potwierdzeniem), a na prawdziwym ESP32 pokazujemy oświetlenie boiska (LED na GPIO 4), które zapala się przy otwarciu furtki biletem. Podłączenie nowego serwa nie wymaga zmian w kodzie.
 - **Kody cykliczne, check-in ze zdjęciem, domofon, kod serwisowy** — wybraliśmy dokończenie przepływu S1/S2 + prawdziwego sprzętu zamiast wielu niedokończonych ekranów.
 - **Szyfrowanie AES-128 do zamków z PRD** — nasze urządzenia uwierzytelniają się tokenem per urządzenie (w bazie tylko SHA-256, token ważny tylko dla swojego `deviceId`); firmware obsługuje HTTPS z przypiętym certyfikatem CA (w sieci demo działa po HTTP). Protokół TTLock to kwestia adaptera.
 - **Ceny dynamiczne** — ranking obłożenia jest gotowy; cennik zależny od pory/obłożenia to następny krok (nigdy od tożsamości klienta).

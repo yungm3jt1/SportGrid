@@ -96,7 +96,7 @@ export function FinOverview() {
           }
         />
         <div className="scr" tabIndex={0} role="region" aria-label="Koszty i przychody wg obiektu">
-          <table className="t" style={{ minWidth: 1180 }}>
+          <table className="t" style={{ minWidth: 960 }}>
             <thead>
               <tr>
                 <th scope="col" style={{ width: "14%" }}>Obiekt</th>

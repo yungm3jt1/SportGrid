@@ -79,7 +79,7 @@ export function DevicesScreen() {
       </div>
 
       <Card>
-        <TableScroll minWidth={1240} caption="Urządzenia demonstracyjne" label="Tabela urządzeń demonstracyjnych">
+        <TableScroll minWidth={960} caption="Urządzenia demonstracyjne" label="Tabela urządzeń demonstracyjnych">
           <thead>
             <tr>
               <th scope="col" style={{ width: "22%" }}>

@@ -1,6 +1,7 @@
 "use client";
 
 import { Btn, CardHead, PageHead, Screen, sx, useControl, useScreenTitle } from "@/components/control-ui";
+import { DemoStageCard } from "./DemoStageCard";
 
 // G6: Ustawienia — 1:1 z projektu (wartości statyczne, DEMO); zapis to symulacja (toast).
 
@@ -39,7 +40,8 @@ export function SettingsScreen() {
   const ctl = useControl();
   return (
     <Screen style={sx("max-width:860px")}>
-      <PageHead title="Ustawienia" sub="Organizacja, bezpieczeństwo sterowania i parametry finansowe" demo />
+      <PageHead title="Ustawienia" sub="Organizacja, bezpieczeństwo sterowania i parametry finansowe" />
+      <DemoStageCard />
       <Section title="Organizacja" rows={ORG} />
       <Section title="Bezpieczeństwo sterowania" rows={SAFETY} />
       <div className="row">

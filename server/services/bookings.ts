@@ -3,6 +3,7 @@
  * Spójność: każdy zapis zmieniający zajętość zasobu odbywa się w withResourceLock(resourceId).
  * Wygasanie HOLD jest leniwe (przy odczycie/zapisie) — poprawność nie zależy od crona.
  */
+import { isDemoStageOn } from "../demoStage";
 import type { Booking, User } from "@prisma/client";
 import type * as C from "@/lib/contracts/domain";
 import { prisma, withResourceLock, lockBooking, type Tx } from "../db";
@@ -66,7 +67,7 @@ export async function createHold(
     const activeHolds = await tx.booking.count({
       where: { userId: user.id, status: "HOLD", holdExpiresAt: { gt: at } },
     });
-    if (activeHolds >= MAX_ACTIVE_HOLDS_PER_USER) {
+    if (activeHolds >= MAX_ACTIVE_HOLDS_PER_USER && !isDemoStageOn()) {
       throw new AppError("RATE_LIMITED", "Masz już maksymalną liczbę aktywnych blokad terminów");
     }
 
@@ -77,13 +78,13 @@ export async function createHold(
     if (facility.status !== "ACTIVE") {
       throw new AppError("INVALID_STATE", "Obiekt jest niedostępny (serwis lub wyłączony)", { facilityStatus: facility.status });
     }
-    if (facility.bookingMode === "GROUPS_ONLY" && !input.groupId) {
+    if (facility.bookingMode === "GROUPS_ONLY" && !input.groupId && !isDemoStageOn()) {
       throw new AppError("FORBIDDEN", "Ten obiekt przyjmuje rezerwacje wyłącznie od zarejestrowanych grup");
     }
     if (input.partySize > facility.maxPeople) {
       throw new AppError("CAPACITY_EXCEEDED", `Maksymalnie ${facility.maxPeople} osób w obiekcie`);
     }
-    if (startAt < addMinutes(at, minNoticeMinutes(school))) {
+    if (startAt < addMinutes(at, isDemoStageOn() ? 0 : minNoticeMinutes(school))) {
       throw err.validation("Termin jest w przeszłości lub zbyt blisko (minimalne wyprzedzenie szkoły)");
     }
     if (!isGridSlot({ startAt, endAt }, ctx.windows, resource.durationMinutes, facility.bufferMinutes)) {
@@ -232,7 +233,8 @@ export async function payBooking(
         data: {
           bookingId,
           authorizedZoneIds: resource.requiredZoneIds,
-          validFrom: addMinutes(booking.startAt, -config.ticketEarlyMinutes),
+          // tryb prezentacji: bilet otwiera od razu po zakupie (nie czekamy do startu − 15 min)
+          validFrom: isDemoStageOn() && at < addMinutes(booking.startAt, -config.ticketEarlyMinutes) ? at : addMinutes(booking.startAt, -config.ticketEarlyMinutes),
           validUntil: addMinutes(booking.endAt, config.ticketLateMinutes),
           codeHash: hmacCode(code),
           codeCiphertext: encryptCode(code),

@@ -51,7 +51,7 @@ export function IntegrationsScreen() {
       </KpiStrip>
       <div className="card">
         {/* position:relative — ukryty tekst (.sgc-sr) w ostatniej kolumnie nie może „uciec” poza przewijane pudełko */}
-        <TableScroll minWidth={1240} label="Integracje" boxStyle={{ position: "relative" }}>
+        <TableScroll minWidth={960} label="Integracje" boxStyle={{ position: "relative" }}>
           <thead>
             <tr>
               <th scope="col" style={{ width: "18%" }}>

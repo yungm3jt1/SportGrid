@@ -71,7 +71,7 @@ export function FinLedger() {
         <Seg items={TYPES} value={lt} onChange={(k) => setUi({ lType: k })} label="Rodzaj wpisu w rejestrze" />
       </div>
       <div className="card scr" tabIndex={0} role="region" aria-label="Rejestr oszczędności">
-        <table className="t" style={{ minWidth: 1060 }}>
+        <table className="t" style={{ minWidth: 960 }}>
           <thead>
             <tr>
               <th scope="col" style={{ width: "10%" }}>Data</th>

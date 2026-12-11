@@ -293,6 +293,14 @@ body:has(.sgc-root) {
     white-space: nowrap;
     vertical-align: middle;
   }
+  /* Laptop i szerzej: tekst w komórkach się zawija, żeby tabele mieściły się bez poziomego paska.
+     Telefon (< 792 px) zostaje przy nowrap + przewijaniu tabeli. */
+  @media (min-width: 792px) {
+    .sgc .t td,
+    .sgc .t th {
+      white-space: normal;
+    }
+  }
   .sgc .t tbody tr:last-child td {
     border-bottom: 0;
   }
@@ -733,4 +741,24 @@ body:has(.sgc-root) {
   .sgc .sgc-legacy :where(a) {
     color: inherit;
   }
+}
+
+/*
+ * Jasny motyw panelu (przełącznik w nagłówku, data-theme="light" na .sgc-root).
+ * Komponenty używają kolorów inline, więc odwracamy paletę filtrem, a media, które muszą zachować
+ * prawdziwe kolory (zdjęcia, mapa), odwracamy z powrotem tym samym filtrem.
+ */
+html:has(.sgc-root[data-theme="light"]),
+body:has(.sgc-root[data-theme="light"]) {
+  background: #f4f4f2;
+}
+.sgc-root[data-theme="light"] {
+  filter: invert(0.94) hue-rotate(180deg);
+}
+.sgc-root[data-theme="light"] :is(img, video, picture, canvas, .maplibregl-canvas, [data-keep-colors]) {
+  filter: invert(1) hue-rotate(180deg);
+}
+.sgc-theme-btn:focus-visible {
+  outline: 2px solid #7aa2f7;
+  outline-offset: 2px;
 }

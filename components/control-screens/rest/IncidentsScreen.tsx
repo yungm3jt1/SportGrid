@@ -28,7 +28,7 @@ export function IncidentsScreen() {
         demo
       />
       <div className="card">
-        <TableScroll minWidth={1040} label="Zgłoszenia awarii">
+        <TableScroll minWidth={960} label="Zgłoszenia awarii">
           <thead>
             <tr>
               <th scope="col" style={{ width: "8%" }}>
