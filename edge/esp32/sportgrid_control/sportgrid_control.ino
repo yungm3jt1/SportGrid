@@ -772,7 +772,11 @@ void setup() {
   Serial.println();
   Serial.println("==================================================");
   Serial.printf(" SPORTGRID CONTROL %s\n", FW_VERSION);
-  Serial.printf(" chip=%s rev=%d mac=%s\n", ESP.getChipModel(), ESP.getChipRevision(), WiFi.macAddress().c_str());
+  // MAC z eFuse — WiFi.macAddress() zwraca zera, dopóki radio nie wystartuje.
+  uint64_t efuseMac = ESP.getEfuseMac();
+  Serial.printf(" chip=%s rev=%d mac=%02X:%02X:%02X:%02X:%02X:%02X\n", ESP.getChipModel(), ESP.getChipRevision(),
+                (uint8_t)(efuseMac), (uint8_t)(efuseMac >> 8), (uint8_t)(efuseMac >> 16),
+                (uint8_t)(efuseMac >> 24), (uint8_t)(efuseMac >> 32), (uint8_t)(efuseMac >> 40));
   Serial.printf(" device=%s backend=%s\n", DEVICE_ID, BACKEND_URL);  // token NIGDY nie jest wypisywany
   Serial.println(" serial: s=status l=LED toggle v=servo test r=reboot");
   Serial.println("==================================================");
@@ -811,6 +815,20 @@ void setup() {
   }
 
   if (nvs.getString("pid", "").length()) Serial.println("[boot] jest zaległy ACK — zostanie wysłany po połączeniu");
+
+  // Diagnostyka: ESP32 widzi TYLKO 2,4 GHz. Jednorazowy skan przy starcie pokazuje, czy nasza sieć
+  // ma nadajnik 2,4 GHz (laptop może być połączony z tą samą nazwą na 5 GHz). ~2–3 s, mieści się w watchdogu.
+  WiFi.mode(WIFI_STA);
+  int found = WiFi.scanNetworks(false, false);
+  bool ssidSeen = false;
+  Serial.printf("[wifi] skan 2,4 GHz: %d sieci\n", found < 0 ? 0 : found);
+  for (int i = 0; i < found && i < 15; i++) {
+    bool ours = WiFi.SSID(i) == WIFI_SSID;
+    ssidSeen |= ours;
+    Serial.printf("[wifi]   %s\"%s\" rssi=%d ch=%d\n", ours ? "* " : "  ", WiFi.SSID(i).c_str(), WiFi.RSSI(i), WiFi.channel(i));
+  }
+  if (found >= 0 && !ssidSeen) Serial.printf("[wifi] !!! \"%s\" niewidoczna na 2,4 GHz — użyj hotspotu 2,4 GHz albo innej sieci\n", WIFI_SSID);
+  WiFi.scanDelete();
 
   Serial.printf("[wifi] connecting to \"%s\"...\n", WIFI_SSID);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
