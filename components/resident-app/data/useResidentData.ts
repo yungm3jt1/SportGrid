@@ -16,6 +16,7 @@ import {
   warsawYmd,
   type Booking,
   type Facility,
+  type FacilityPhoto,
   type School,
   type Slot,
   type Ticket,
@@ -29,15 +30,15 @@ import {
   estimateWalk,
   facilityAddress,
   facilityContent,
-  facilityPhotos,
   facilityShortName,
+  galleryPhotos,
   fetchWalkRoute,
   formatWalkDistance,
   formatWalkDuration,
   type AccessKind,
   type ContentKind,
-  type DemoPhoto,
   type FacilityContent,
+  type GalleryPhoto,
   type WalkRoute,
 } from "@/lib/demo";
 import type { DayIndex, ResidentState } from "../state/types";
@@ -64,7 +65,11 @@ export interface FacilityView {
   walkLabel: string;
   /** true = liczby z prawdziwej trasy OSRM, false = szacunek z linii prostej. */
   routed: boolean;
-  photos: DemoPhoto[];
+  /**
+   * Slajdy galerii: pełna lista zdjęć po pobraniu (GET /facilities/:id/photos), wcześniej okładka
+   * z katalogu (`facility.cover`), a bez żadnego zdjęcia — ilustracja rodzaju obiektu.
+   */
+  photos: GalleryPhoto[];
   content: FacilityContent;
 }
 
@@ -207,6 +212,36 @@ export function useResidentData(state: ResidentState): ResidentData {
     return () => ctrl.abort();
   }, [active]);
 
+  // --- zdjęcia obiektu — leniwie, tylko dla otwartego obiektu --------------------------------
+  // Katalog niesie już okładkę (cover), więc lista i pierwszy slajd mają obraz od razu; pełną listę
+  // pobieramy dopiero przy otwarciu obiektu i trzymamy w pamięci karty (powrót do obiektu = bez żądania).
+  const [photos, setPhotos] = useState<Map<string, FacilityPhoto[]>>(() => new Map());
+  const photosAsked = useRef(new Set<string>());
+  const focusedId = state.screen === "facility" ? state.facilityId : null;
+  useEffect(() => {
+    const asked = photosAsked.current;
+    if (!focusedId || asked.has(focusedId)) return;
+    asked.add(focusedId);
+    const ctrl = new AbortController();
+    let done = false;
+    api.facilityPhotos(focusedId, undefined, ctrl.signal).then(
+      (r) => {
+        done = true;
+        setPhotos((m) => new Map(m).set(focusedId, r.items.filter((p) => !p.hidden)));
+      },
+      // Błąd: zostaje okładka albo ilustracja; następne otwarcie spróbuje ponownie.
+      () => {
+        done = true;
+        asked.delete(focusedId);
+      },
+    );
+    return () => {
+      ctrl.abort();
+      // Przerwane przed odpowiedzią (zmiana obiektu, podwójny efekt w StrictMode) — wolno pytać znowu.
+      if (!done) asked.delete(focusedId);
+    };
+  }, [api, focusedId]);
+
   const facilities = useMemo<FacilityView[]>(
     () =>
       active.map((f) => {
@@ -216,25 +251,26 @@ export function useResidentData(state: ResidentState): ResidentData {
         const est = coords ? estimateWalk(DEMO_USER_LOCATION, coords) : { distanceM: 0, durationS: 0 };
         const distanceM = route?.distanceM ?? est.distanceM;
         const durationS = route?.durationS ?? est.durationS;
+        const kind = contentKind(f);
         return {
           id: f.id,
           facility: f,
           school,
-          kind: contentKind(f),
+          kind,
           name: facilityShortName(f, school),
           addr: facilityAddress(f, school),
           coords,
-          access: accessFor(f.id, f.kind),
+          access: accessFor(f.id, f.kind, f.origin?.source),
           distanceM,
           durationS,
           distLabel: formatWalkDistance(distanceM),
           walkLabel: formatWalkDuration(durationS),
           routed: route?.source === "osrm",
-          photos: facilityPhotos(f.id),
+          photos: galleryPhotos(kind, f.cover ?? null, photos.get(f.id)),
           content: facilityContent(f, school, todayYmd),
         };
       }),
-    [active, catalog, routes, todayYmd],
+    [active, catalog, routes, todayYmd, photos],
   );
   const facilityById = useMemo(() => new Map(facilities.map((f) => [f.id, f])), [facilities]);
 

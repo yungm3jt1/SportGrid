@@ -40,6 +40,8 @@ export const ERROR_CODES = {
   HOLD_EXPIRED: 410,
   COMMAND_EXPIRED: 410,
   RATE_LIMITED: 429,
+  /** [v0.5] plik zdjęcia ponad PHOTO_LIMITS.maxBytes */
+  PAYLOAD_TOO_LARGE: 413,
   DEVICE_OFFLINE: 503,
   OPTIMIZER_UNAVAILABLE: 503,
   INTERNAL: 500,
@@ -402,3 +404,28 @@ export interface OpeningHoursResponse {
   skippedExisting: number;
   resourceIds: string[];
 }
+
+// ---------- [v0.5] Zdjęcia obiektów ----------
+// Kolejność efektywna: widoczne OWNER (wg position), potem widoczne zewnętrzne (wg position).
+
+/** GET /facilities/:id/photos — canManage z sesji (UI chowa akcje, serwer i tak egzekwuje). */
+export type FacilityPhotosResponse = { items: import("./domain").FacilityPhoto[]; canManage: boolean };
+/** all=1 → także ukryte, tylko dla zarządcy (inaczej 401/403) */
+export const PhotoListQuery = z.object({ all: z.enum(["1"]).optional() });
+/** PATCH /facilities/:id/photos/:photoId */
+export const UpdatePhotoBody = z
+  .object({
+    hidden: z.boolean().optional(),
+    alt: z.string().trim().min(1).max(200).optional(),
+    caption: z.string().trim().max(200).nullable().optional(),
+  })
+  .strict();
+/** POST /facilities/:id/photos/order — dokładnie zbiór id zdjęć OWNER obiektu */
+export const ReorderPhotosBody = z.object({ ids: z.array(z.string().min(1)).max(24) }).strict();
+/** POST /facilities/:id/photos/revert — usuwa wszystkie zdjęcia OWNER i odkrywa zewnętrzne */
+export const RevertPhotosBody = z.object({ confirm: z.literal(true) }).strict();
+export type ReorderPhotosResponse = FacilityPhotosResponse;
+export type RevertPhotosResponse = FacilityPhotosResponse;
+export type DeletePhotoResponse = { ok: true };
+/** Limity wgrywania — definicja w domain.ts (bez Zod, więc przeglądarka importuje ją tanio). */
+export { PHOTO_LIMITS } from "./domain";

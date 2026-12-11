@@ -20,7 +20,7 @@ function qs(q?: Query): string {
  */
 export function createApi(baseUrl = "/api/v1") {
   async function req<R>(
-    method: "GET" | "POST" | "PATCH",
+    method: "GET" | "POST" | "PATCH" | "DELETE",
     path: string,
     opts: { query?: Query; body?: unknown; idempotencyKey?: string; signal?: AbortSignal } = {},
   ): Promise<R> {
@@ -73,6 +73,9 @@ export function createApi(baseUrl = "/api/v1") {
     groups: () => req<T.GroupsResponse>("GET", "/groups"),
     availability: (q: { facilityId: string; from: string; to: string; partySize?: number }, signal?: AbortSignal) =>
       req<T.AvailabilityResponse>("GET", "/availability", { query: q, signal }),
+    /** [v0.5] zdjęcia w efektywnej kolejności; all=true (tylko zarządca) dołącza ukryte */
+    facilityPhotos: (id: string, opts: { all?: boolean } = {}, signal?: AbortSignal) =>
+      req<T.FacilityPhotosResponse>("GET", `/facilities/${enc(id)}/photos`, { query: { all: opts.all ? "1" : undefined }, signal }),
 
     // harmonogram
     schedule: (q: { facilityId: string; from: string; to: string }) => req<T.ScheduleResponse>("GET", "/schedule", { query: q }),
@@ -119,6 +122,15 @@ export function createApi(baseUrl = "/api/v1") {
       /** [v0.4] przypisanie urządzenia do innego obiektu/strefy lub zmiana nazwy */
       updateDevice: (deviceId: string, body: ControlInput["deviceUpdate"]) =>
         req<T.UpdateDeviceResponse>("PATCH", `/admin/devices/${enc(deviceId)}`, { body }),
+      // [v0.5] zdjęcia — OPERATOR lub SCHOOL-właściciel obiektu (wgrywanie: lib/client/photos.ts, bo XHR z postępem)
+      updatePhoto: (facilityId: string, photoId: string, body: AdminInput["photoUpdate"]) =>
+        req<T.FacilityPhoto>("PATCH", `/facilities/${enc(facilityId)}/photos/${enc(photoId)}`, { body }),
+      deletePhoto: (facilityId: string, photoId: string) =>
+        req<T.DeletePhotoResponse>("DELETE", `/facilities/${enc(facilityId)}/photos/${enc(photoId)}`),
+      reorderPhotos: (facilityId: string, ids: string[]) =>
+        req<T.ReorderPhotosResponse>("POST", `/facilities/${enc(facilityId)}/photos/order`, { body: { ids } }),
+      revertPhotos: (facilityId: string) =>
+        req<T.RevertPhotosResponse>("POST", `/facilities/${enc(facilityId)}/photos/revert`, { body: { confirm: true } }),
     },
 
     // [v0.4] SPORTGRID CONTROL — tylko OPERATOR. Sukces fizyczny wyłącznie przy status "ACKED" z serwera.

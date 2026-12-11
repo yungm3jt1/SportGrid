@@ -9,8 +9,9 @@ import { Icon } from "../ui/Icon";
 //   search  — pole tekstowe z obwódką 1 px #3A3A3F (bez cienia — arkusz pod spodem jest już wysoki)
 //   results — wstecz + podsumowanie zapytania; klik w podsumowanie wraca do edycji filtrów
 // Na pozostałych ekranach pasek nie istnieje (arkusz zasłania mapę albo obiekt ma własny nagłówek).
+// Góra = --sg-top: 56 px jak w prototypie, w trybie standalone niżej, pod Dynamic Island.
 
-const BAR = "absolute left-[16px] right-[16px] top-[56px] h-[52px] rounded-[8px] bg-sg-surface";
+const BAR = "absolute left-[16px] right-[16px] top-[var(--sg-top,56px)] h-[52px] rounded-[8px] bg-sg-surface";
 const SHADOW = "shadow-[0_6px_24px_rgba(0,0,0,0.55)]";
 const ICON_BTN = "flex size-[44px] shrink-0 items-center justify-center border-0 bg-transparent text-sg-text";
 
@@ -22,7 +23,9 @@ export function TopBar() {
       <button
         type="button"
         onClick={() => actions.openSearch()}
-        className={`${BAR} ${SHADOW} flex items-center gap-[12px] border-0 px-[16px] text-left text-[16px] font-[500] text-sg-text-2`}
+        // Wejście jak pasek wyników (sg-fade 260 ms) — powrót na home nie jest już twardym cięciem.
+        // Bez `both`: wypełnienie animacji trzymałoby transform i blokowało ugięcie .97 przy dotyku.
+        className={`${BAR} ${SHADOW} flex items-center gap-[12px] border-0 px-[16px] text-left text-[16px] font-[500] text-sg-text-2 animate-[sg-fade_260ms_ease]`}
       >
         <span className="flex text-sg-text">
           <Icon name="search" />
@@ -48,6 +51,11 @@ export function TopBar() {
           placeholder="Szukaj obiektu lub sportu"
           value={state.query}
           onChange={(e) => actions.setQuery(e.target.value)}
+          // Klawiatura iOS: przycisk „Szukaj”, bez wielkiej litery, autokorekty i podkreśleń (nazwy obiektów, skróty).
+          enterKeyHint="search"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           className="h-[44px] min-w-0 grow border-0 bg-transparent px-[4px] font-[inherit] text-[16px] font-[500] text-sg-text outline-none"
         />
       </div>
@@ -79,8 +87,10 @@ export function TopBar() {
 }
 
 /**
- * Przycisk "Pokaż moją lokalizację" — tylko na home, 20 px nad arkuszem (186 + 20 = 206).
+ * Przycisk "Pokaż moją lokalizację" — tylko na home, 20 px nad arkuszem (186 + 20 = 206;
+ * arkusz rośnie o nadwyżkę wstawki paska Home, więc przycisk też).
  * Nie przesuwa kamery, jedynie odtwarza puls wokół kropki użytkownika (jak w prototypie).
+ * Pojawia się (sg-in 200 ms) dopiero, gdy arkusz prawie stoi — nie „wisi” nad jadącym arkuszem.
  */
 export function LocateButton() {
   const { state, actions } = useResident();
@@ -90,7 +100,7 @@ export function LocateButton() {
       type="button"
       aria-label="Pokaż moją lokalizację"
       onClick={() => actions.locate()}
-      className="absolute bottom-[206px] right-[16px] flex size-[44px] items-center justify-center rounded-[8px] border-0 bg-sg-surface text-sg-text shadow-[0_6px_24px_rgba(0,0,0,0.55)]"
+      className="absolute bottom-[calc(206px_+_var(--sg-sab-extra,0px))] right-[16px] flex size-[44px] items-center justify-center rounded-[8px] border-0 bg-sg-surface text-sg-text shadow-[0_6px_24px_rgba(0,0,0,0.55)] animate-[sg-in_200ms_ease_300ms_backwards]"
     >
       <Icon name="locate" />
     </button>

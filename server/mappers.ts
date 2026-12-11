@@ -1,7 +1,8 @@
 /** Mapowanie rekordów Prisma -> DTO kontraktu (bez sekretów: tokenHash, codeHash, codeCiphertext). */
 import type * as P from "@prisma/client";
-import type * as C from "@/lib/contracts/domain";
+import * as C from "@/lib/contracts/domain";
 import { config } from "./config";
+import { orderPhotos, type PhotoRow } from "./domain/photos";
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
@@ -17,6 +18,7 @@ export function toSchool(s: P.School): C.School {
     district: s.district,
     addressLabel: s.addressLabel,
     rules: s.rules as unknown as C.SchoolRules,
+    osmRef: s.osmRef,
   };
 }
 
@@ -34,7 +36,14 @@ export function toResource(r: P.Resource): C.Resource {
   };
 }
 
-export function toFacility(f: P.Facility & { resources: P.Resource[]; zones: P.Zone[] }): C.Facility {
+/**
+ * Rekord obiektu z relacjami potrzebnymi do DTO; `photos` = VISIBLE_PHOTOS_INCLUDE (bez bytes).
+ * photos opcjonalne tylko dla eksportu seeda (scripts/export-seed.ts) — tam zdjęć jeszcze nie ma, cover = null.
+ */
+export type FacilityWithRelations = P.Facility & { resources: P.Resource[]; zones: P.Zone[]; photos?: PhotoRow[] };
+
+export function toFacility(f: FacilityWithRelations): C.Facility {
+  const cover = orderPhotos((f.photos ?? []).filter((p) => !p.hidden))[0];
   return {
     id: f.id,
     schoolId: f.schoolId,
@@ -54,6 +63,60 @@ export function toFacility(f: P.Facility & { resources: P.Resource[]; zones: P.Z
     accessibility: f.accessibility as Record<string, boolean | string>,
     resources: [...f.resources].sort((a, b) => a.id.localeCompare(b.id)).map(toResource),
     zones: [...f.zones].sort((a, b) => a.id.localeCompare(b.id)).map((z) => ({ id: z.id, name: z.name })),
+    shortName: f.shortName,
+    origin:
+      f.source === "OSM"
+        ? {
+            source: "OSM",
+            osmRef: f.osmRef,
+            osmUrl: f.osmRef ? `https://www.openstreetmap.org/${f.osmRef}` : null,
+            dataNote: f.dataNote,
+            addressVerified: f.addressVerified,
+          }
+        : { ...C.PILOT_ORIGIN },
+    cover: cover ? toPhoto(cover, f.id) : null,
+  };
+}
+
+/** URL zdjęcia zarządcy zawiera skrót treści (?v=) — plik jest niezmienny, więc może być cache'owany „immutable”. */
+/**
+ * Zewnętrzne adresy (miniatura, licencja, strona pliku) trafiają do `src`/`href` w UI — przepuszczamy
+ * tylko https:, żeby błędny lub podmieniony wiersz w bazie nie dał linku `javascript:` ani mieszanej treści.
+ */
+function httpsOrNull(u: string | null | undefined): string | null {
+  if (!u) return null;
+  try {
+    return new URL(u).protocol === "https:" ? u : null;
+  } catch {
+    return null;
+  }
+}
+
+export function toPhoto(p: PhotoRow, facilityId: string = p.facilityId): C.FacilityPhoto {
+  const owner = p.source === "OWNER";
+  const url = owner
+    ? `/api/v1/facilities/${encodeURIComponent(facilityId)}/photos/${encodeURIComponent(p.id)}/raw?v=${(p.sha256 ?? "").slice(0, 8)}`
+    : (httpsOrNull(p.url) ?? "");
+  return {
+    id: p.id,
+    facilityId,
+    source: p.source,
+    url,
+    width: p.width,
+    height: p.height,
+    alt: p.alt,
+    caption: p.caption,
+    attribution: owner
+      ? null
+      : {
+          author: p.author ?? "autor nieznany",
+          licence: p.licence ?? "",
+          licenceUrl: httpsOrNull(p.licenceUrl),
+          sourceUrl: httpsOrNull(p.sourceUrl),
+        },
+    position: p.position,
+    hidden: p.hidden,
+    createdAt: p.createdAt.toISOString(),
   };
 }
 

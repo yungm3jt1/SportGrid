@@ -31,6 +31,8 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     navigationTimeout: 45_000,
+    // SW (tylko build produkcyjny) przechwytywałby żądania obok page.route — testy zawsze bez niego.
+    serviceWorkers: "block",
   },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 860 } } },

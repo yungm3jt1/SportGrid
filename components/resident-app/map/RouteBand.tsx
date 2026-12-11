@@ -44,6 +44,27 @@ const BAND_PADDING = { top: 37, bottom: 37, left: 55, right: 55 };
 const BAND_MAX_ZOOM = 15.5;
 /** Prototyp rysował pasek tym samym SVG co mapę, w skali bz (maks. 0.74): obwódka 7.4 px, linia 3.3 px. */
 const BAND_STROKE_SCALE = 0.74;
+/**
+ * Druga mapa (nowy kontekst WebGL, parsowanie stylu, workery) to 50–150 ms pracy głównego wątku na iPhonie.
+ * Pasek montuje się razem z odsłonięciem obiektu, gdy arkusz jedzie 96 → pełny (480 ms), a kamera
+ * głównej mapy kończy lot — tworzymy ją więc po wjeździe arkusza, w chwili bezczynności.
+ * Pudełko ma stałe 224 px i tło mapy, więc nic nie skacze.
+ */
+const BAND_DEFER_MS = 480;
+const BAND_IDLE_TIMEOUT_MS = 300;
+
+/** Uruchamia `cb` po wjeździe arkusza i w wolnej chwili przeglądarki; zwraca anulowanie. */
+function afterSheetSettles(cb: () => void): () => void {
+  let idle: number | undefined;
+  const t = setTimeout(() => {
+    if ("requestIdleCallback" in window) idle = window.requestIdleCallback(cb, { timeout: BAND_IDLE_TIMEOUT_MS });
+    else cb();
+  }, BAND_DEFER_MS);
+  return () => {
+    clearTimeout(t);
+    if (idle !== undefined) window.cancelIdleCallback(idle);
+  };
+}
 
 export function RouteBand({ facilityId, walkLabel, user = DEFAULT_USER, replayKey = 0 }: RouteBandProps) {
   const catalog = useCatalog();
@@ -56,8 +77,9 @@ export function RouteBand({ facilityId, walkLabel, user = DEFAULT_USER, replayKe
   const [inst, setInst] = useState<{ ml: Maplibre; map: MlMap } | null>(null);
   const [styleReady, setStyleReady] = useState(false);
   const [route, setRoute] = useState<WalkRoute | null>(null);
-  // Moment zamontowania = start osi czasu animacji (opóźnienie 240 ms liczone od niego).
-  const mountedAtRef = useRef(0);
+  // Moment gotowości mapy (load) = start osi czasu animacji (opóźnienie 240 ms liczone od niego).
+  // Liczone od montażu linia bywała od razu cała narysowana, gdy tworzenie mapy trwało ponad 1,2 s.
+  const readyAtRef = useRef(0);
 
   // ── Mapa: tworzona, gdy znamy obiekt; usuwana przy odmontowaniu ────────────
   useEffect(() => {
@@ -65,27 +87,30 @@ export function RouteBand({ facilityId, walkLabel, user = DEFAULT_USER, replayKe
     if (!el || destLng === undefined || destLat === undefined) return;
     const dest: LngLatTuple = [destLng, destLat];
     const from: LngLatTuple = [userLng, userLat];
-    mountedAtRef.current = performance.now();
     let cancelled = false;
     let map: MlMap | null = null;
-    loadMaplibre()
-      .then((ml) => {
-        if (cancelled) return;
-        map = createSgMap(ml, el, { interactive: false, attribution: "bottom-left" });
-        if (!map) return; // brak WebGL — zostaje ciemne tło paska
-        const m = map;
-        // Kadr od razu (bez animacji) na odcinek użytkownik–obiekt.
-        m.fitBounds(boundsOf([from, dest]), { padding: BAND_PADDING, maxZoom: BAND_MAX_ZOOM, duration: 0 });
-        m.once("load", () => {
+    const cancelDefer = afterSheetSettles(() => {
+      loadMaplibre()
+        .then((ml) => {
           if (cancelled) return;
-          addRouteLayers(m, bandIds, { transitions: false, visible: true, scale: BAND_STROKE_SCALE });
-          setStyleReady(true);
-        });
-        setInst({ ml, map: m });
-      })
-      .catch((e: unknown) => console.warn("[SPORTGRID] Nie udało się wczytać MapLibre", e));
+          map = createSgMap(ml, el, { interactive: false, attribution: "bottom-left" });
+          if (!map) return; // brak WebGL — zostaje ciemne tło paska
+          const m = map;
+          // Kadr od razu (bez animacji) na odcinek użytkownik–obiekt.
+          m.fitBounds(boundsOf([from, dest]), { padding: BAND_PADDING, maxZoom: BAND_MAX_ZOOM, duration: 0 });
+          m.once("load", () => {
+            if (cancelled) return;
+            addRouteLayers(m, bandIds, { transitions: false, visible: true, scale: BAND_STROKE_SCALE });
+            readyAtRef.current = performance.now();
+            setStyleReady(true);
+          });
+          setInst({ ml, map: m });
+        })
+        .catch((e: unknown) => console.warn("[SPORTGRID] Nie udało się wczytać MapLibre", e));
+    });
     return () => {
       cancelled = true;
+      cancelDefer();
       map?.remove();
       setInst(null);
       setStyleReady(false);
@@ -111,8 +136,8 @@ export function RouteBand({ facilityId, walkLabel, user = DEFAULT_USER, replayKe
     const map = inst?.map;
     if (!map || !styleReady || !route) return;
     setRouteData(map, bandIds, route.coordinates);
-    // Odtworzenie (replayKey) zaczyna oś czasu od teraz; pierwsze rysowanie — od montażu.
-    const startedAt = replayRef.current === replayKey ? mountedAtRef.current : performance.now();
+    // Odtworzenie (replayKey) zaczyna oś czasu od teraz; pierwsze rysowanie — od gotowości mapy.
+    const startedAt = replayRef.current === replayKey ? readyAtRef.current : performance.now();
     replayRef.current = replayKey;
     return animateRouteDraw(map, bandIds, {
       durationMs: DRAW_MS,

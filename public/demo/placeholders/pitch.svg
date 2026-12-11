@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 600" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Ilustracja boiska">
+  <rect width="780" height="600" fill="#1F1F22"/>
+  <rect x="90" y="120" width="600" height="360" rx="6" fill="#131A15" stroke="#2C3B30" stroke-width="4"/>
+  <g fill="none" stroke="#2C3B30" stroke-width="4">
+    <path d="M390 120v360"/>
+    <circle cx="390" cy="300" r="56"/>
+    <path d="M90 210h90v180H90M690 210h-90v180h90"/>
+    <path d="M90 260h36v80H90M690 260h-36v80h36"/>
+  </g>
+  <circle cx="390" cy="300" r="6" fill="#3A4D3F"/>
+  <g fill="none" stroke="#52525B" stroke-width="5" stroke-linejoin="round">
+    <path d="M90 272h-22v56h22M690 272h22v56h-22"/>
+  </g>
+  <g stroke="#232B25" stroke-width="2" stroke-dasharray="2 10">
+    <path d="M150 120v360M210 120v360M270 120v360M330 120v360M450 120v360M510 120v360M570 120v360M630 120v360"/>
+  </g>
+</svg>

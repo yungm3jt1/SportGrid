@@ -23,6 +23,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:reset": "prisma migrate reset --force --skip-seed && tsx prisma/seed.ts",
     "db:export": "tsx scripts/export-seed.ts",
+    "db:import-real": "tsx scripts/import-real-facilities.ts",
     "demo:info": "tsx scripts/demo-info.ts",
     "demo:reset": "tsx scripts/demo-reset.ts",
     "sim": "tsx scripts/run-simulator.ts",

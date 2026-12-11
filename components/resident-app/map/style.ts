@@ -278,5 +278,8 @@ export function createSgMap(ml: Maplibre, container: HTMLElement, opts: CreateMa
 // Przycisk "i" to czarna ikona SVG na tle przycisku: tło #EAEAE8 + invert(1) daje
 // białe "i" na #151517 (kolor paska), a opacity 0.6 wycisza je jak etykiety mapy —
 // biały krążek nad paskiem wyszukiwania wybijał się, a prototyp nie ma tam niczego.
+// Przy wstawce górnej (standalone) „i” schodzi pod pasek wyszukiwania (--sg-top + 52 px): sam spadek
+// o --sg-sat kładł je POD pasek (TopBar zaczyna się na sat + 6 px) i licencja mapy była nieosiągalna.
+// min(sat·1000, …) = 0 w karcie Safari (sat = 0), więc tam układ zostaje 1:1 z prototypem.
 export const ATTRIB_CLASSES =
-  "[&_.maplibregl-ctrl-attrib]:!bg-[#151517] [&_.maplibregl-ctrl-attrib]:!text-[#A1A1AA] [&_.maplibregl-ctrl-attrib_a]:!text-[#A1A1AA] [&_.maplibregl-ctrl-attrib-button]:!bg-[#EAEAE8] [&_.maplibregl-ctrl-attrib-button]:invert [&_.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show)]:opacity-60";
+  "[&_.maplibregl-ctrl-top-right]:!top-[min(calc(var(--sg-sat,0px)*1000),calc(var(--sg-top,56px)+52px))] [&_.maplibregl-ctrl-attrib]:!bg-[#151517] [&_.maplibregl-ctrl-attrib]:!text-[#A1A1AA] [&_.maplibregl-ctrl-attrib_a]:!text-[#A1A1AA] [&_.maplibregl-ctrl-attrib-button]:!bg-[#EAEAE8] [&_.maplibregl-ctrl-attrib-button]:invert [&_.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show)]:opacity-60";

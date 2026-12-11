@@ -8,6 +8,9 @@ export type { SportGridApi } from "./http-transport";
 export type * from "./types";
 export { ApiError, isApiError, userMessage } from "./errors";
 export * from "./format";
+/** [v0.5] zdjęcia: wgrywanie z postępem + wartości wspólne z serwerem (z domain.ts — bez Zod w bundlu) */
+export { uploadFacilityPhoto, type UploadPhotoMeta } from "./photos";
+export { PHOTO_LIMITS, OSM_ATTRIBUTION, DEMO_DATA_LABEL, PILOT_ORIGIN } from "@/lib/contracts/domain";
 
 let instance: SportGridApi | undefined;
 

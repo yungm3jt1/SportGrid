@@ -427,7 +427,11 @@ export function ResidentProvider({ children }: { children: ReactNode }) {
       },
 
       openFacility,
-      setPhoto: (n) => patch({ photo: Math.max(0, Math.min(4, Math.round(n))) }),
+      // Liczba zdjęć zależy od obiektu (1…n) — górną granicę pilnuje galeria, tu tylko nieujemna liczba całkowita.
+      setPhoto: (n) => {
+        const photo = Math.max(0, Math.round(n));
+        if (photo !== get().photo) patch({ photo });
+      },
       toggleHours: () => patch({ hoursOpen: !get().hoursOpen }),
       toggleRules: () => patch({ rulesOpen: !get().rulesOpen }),
       pickHour: (h) => {

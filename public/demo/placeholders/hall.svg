@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 600" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Ilustracja sali gimnastycznej">
+  <rect width="780" height="600" fill="#1F1F22"/>
+  <rect x="90" y="120" width="600" height="360" rx="6" fill="#1B1A18" stroke="#3A3631" stroke-width="4"/>
+  <g fill="none" stroke="#3A3631" stroke-width="4">
+    <path d="M390 120v360"/>
+    <circle cx="390" cy="300" r="54"/>
+    <path d="M90 240h110v120H90M690 240H580v120h110"/>
+    <path d="M90 190a150 150 0 0 1 0 220M690 190a150 150 0 0 0 0 220"/>
+  </g>
+  <g fill="none" stroke="#52525B" stroke-width="5" stroke-linecap="round">
+    <path d="M112 280v40M668 280v40"/>
+    <circle cx="128" cy="300" r="12"/>
+    <circle cx="652" cy="300" r="12"/>
+  </g>
+</svg>

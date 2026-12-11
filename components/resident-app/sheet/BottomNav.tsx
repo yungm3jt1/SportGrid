@@ -5,8 +5,12 @@ import { Icon, type IconName } from "../ui/Icon";
 import { cn } from "../../ui/cn";
 
 // Dolna nawigacja z prototypu: 76 px (6 u góry + przyciski 50 + 20 na pasek gestów), linia #262629 u góry.
-// Renderują ją same ekrany (Home na dole arkusza, Tickets i Profile pod przewijaną treścią),
-// bo w prototypie jest częścią każdego z tych ekranów, a nie stałym elementem ramy.
+// Renderują ją same ekrany (Home, Tickets, Profile) przez SheetFooter — w prototypie jest częścią
+// każdego z tych ekranów, a nie stałym elementem ramy; slot stopki tylko trzyma ją przy dolnej krawędzi.
+// Na iPhonie z paskiem Home (34 px) dolny odstęp rośnie do wstawki — w karcie Safari zostaje 20 px.
+
+/** Wysokość nawigacji jako CSS — ekrany z przewijaną treścią zostawiają pod nią dokładnie tyle miejsca. */
+export const NAV_H_CSS = "calc(56px + max(20px, var(--sg-sab, 0px)))";
 
 export type NavTab = "home" | "tickets" | "profile";
 
@@ -26,8 +30,9 @@ export function BottomNav({ active, className }: { active: NavTab; className?: s
   return (
     <nav
       aria-label="Główna nawigacja"
+      style={{ height: NAV_H_CSS }}
       className={cn(
-        "box-border grid h-[76px] shrink-0 grid-cols-[repeat(3,minmax(0,1fr))] gap-0 border-t border-sg-line bg-sg-canvas px-[12px] pb-[20px] pt-[6px]",
+        "box-border grid shrink-0 grid-cols-[repeat(3,minmax(0,1fr))] gap-0 border-t border-sg-line bg-sg-canvas px-[12px] pb-[max(20px,var(--sg-sab,0px))] pt-[6px]",
         className,
       )}
     >

@@ -22,7 +22,7 @@ export function Toast() {
         // wyłącznie w keyframes); w trakcie animacji transform z keyframes je zastępuje.
         <div
           key={toast.id}
-          className="absolute top-[56px] left-1/2 flex h-[40px] items-center rounded-[8px] bg-sg-text px-[16px] text-[14px] font-[600] whitespace-nowrap text-sg-canvas shadow-[0_8px_28px_rgba(0,0,0,0.6)] [transform:translateX(-50%)] animate-[sg-toast_2200ms_ease_both]"
+          className="absolute top-[var(--sg-top,56px)] left-1/2 flex h-[40px] items-center rounded-[8px] bg-sg-text px-[16px] text-[14px] font-[600] whitespace-nowrap text-sg-canvas shadow-[0_8px_28px_rgba(0,0,0,0.6)] [transform:translateX(-50%)] animate-[sg-toast_2200ms_ease_both]"
         >
           {toast.text}
         </div>

@@ -2,7 +2,8 @@
 
 import { useResident } from "../state/store";
 import { profilePhone } from "../state/selectors";
-import { BottomNav } from "../sheet/BottomNav";
+import { BottomNav, NAV_H_CSS } from "../sheet/BottomNav";
+import { SheetFooter } from "../sheet/SheetFooter";
 import { Button } from "../ui/Button";
 import { NavRow } from "../ui/Rows";
 
@@ -23,7 +24,7 @@ export function Profile() {
     <div className="absolute inset-0 flex flex-col bg-sg-canvas animate-[sg-fade_260ms_ease]">
       {/* Jak w prototypie: ekran zakrywa uchwyt (inset 0), więc 64 px liczymy od krawędzi — tak samo jak Bilety,
           dzięki czemu nagłówki „Bilety” i „Profil” stoją w tym samym miejscu przy przełączaniu zakładek. */}
-      <div className="flex grow flex-col gap-[20px] overflow-y-auto px-[16px] pb-[12px] pt-[64px]">
+      <div className="flex grow flex-col gap-[20px] overflow-y-auto px-[16px] pb-[12px] pt-[calc(var(--sg-top,56px)_+_8px)]">
         <h1 data-sg-focus tabIndex={-1} className="outline-none m-0 text-[34px] font-[800] leading-[1.05] tracking-[-0.035em]">Profil</h1>
 
         {loggedOut && (
@@ -53,7 +54,11 @@ export function Profile() {
           </div>
         )}
       </div>
-      <BottomNav active="profile" />
+      {/* Miejsce pod nawigacją: przewijana lista kończy się nad nią (nawigacja jest w slocie stopki). */}
+      <div aria-hidden="true" className="shrink-0" style={{ height: NAV_H_CSS }} />
+      <SheetFooter className="animate-[sg-fade_260ms_ease]">
+        <BottomNav active="profile" />
+      </SheetFooter>
     </div>
   );
 }

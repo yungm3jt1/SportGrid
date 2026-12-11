@@ -130,7 +130,14 @@ export function setRouteProgress(map: MlMap, ids: RouteLayerIds, p: number) {
 export function animateRouteDraw(
   map: MlMap,
   ids: RouteLayerIds,
-  opts: { durationMs: number; delayMs: number; reduced: boolean; startedAt?: number },
+  opts: {
+    durationMs: number;
+    delayMs: number;
+    reduced: boolean;
+    startedAt?: number;
+    /** true = linia jest zasłonięta (pełny arkusz): zamiast rysować klatka po klatce, od razu stan końcowy. */
+    paused?: () => boolean;
+  },
 ): () => void {
   if (opts.reduced) {
     // Ograniczony ruch: trasa od razu cała, bez animacji.
@@ -141,11 +148,16 @@ export function animateRouteDraw(
   let raf = 0;
   let last = -1;
   const tick = (now: number) => {
+    // Niewidoczna linia nie potrzebuje 54 aktualizacji gradientu (każda to przebudowa tekstury).
+    if (opts.paused?.()) {
+      setRouteProgress(map, ids, 1);
+      return;
+    }
     const x = Math.min(1, Math.max(0, (now - t0) / opts.durationMs));
     const p = easeSgDraw(x);
     // Aktualizujemy styl tylko przy widocznej zmianie (każde ustawienie gradientu
-    // przebudowuje teksturę linii).
-    if (Math.abs(p - last) > 0.001 || x === 1) {
+    // przebudowuje teksturę linii) — krok 0.4% to < 1 px na typowej trasie.
+    if (Math.abs(p - last) > 0.004 || x === 1) {
       setRouteProgress(map, ids, p);
       last = p;
     }

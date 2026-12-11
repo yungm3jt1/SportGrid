@@ -31,6 +31,7 @@ const FALLBACK: Record<number, string> = {
   404: "Nie znaleziono zasobu.",
   409: "Termin jest już zajęty.",
   410: "Czas na tę operację minął.",
+  413: "Plik jest za duży (maks. 5 MB).",
   422: "Sprawdź wprowadzone dane.",
   429: "Zbyt wiele prób. Odczekaj chwilę.",
   503: "Usługa lub urządzenie jest chwilowo niedostępne.",

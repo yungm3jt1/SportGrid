@@ -52,6 +52,8 @@ export interface School {
   district: string;
   addressLabel: string;
   rules: SchoolRules;
+  /** [v0.5] "way/291677814" dla szkół z OSM; null dla pilota */
+  osmRef: string | null;
 }
 
 export interface SchoolRules {
@@ -110,6 +112,12 @@ export interface Facility {
   accessibility: Record<string, boolean | string>;
   resources: Resource[];
   zones: Zone[];
+  /** [v0.5] krótka nazwa do pinów/listy (np. "Basen SP 23"); null = UI wylicza sama */
+  shortName: string | null;
+  /** [v0.5] skąd pochodzą dane obiektu (pilot / OSM) — zawsze obecne */
+  origin: FacilityOrigin;
+  /** [v0.5] pierwsze widoczne zdjęcie w efektywnej kolejności; null = brak (UI: placeholder) */
+  cover: FacilityPhoto | null;
 }
 
 export interface Slot {
@@ -262,3 +270,79 @@ export interface DataSourceInfo {
   /** [v0.3] true = zegar serwera jest PRZED chwilą zrzutu: część historii wyglądałaby na przyszłość — ustaw DEMO_CLOCK_START */
   clockBeforeSnapshot?: boolean;
 }
+
+// ---------- [v0.5] Prawdziwe obiekty (OSM) i zdjęcia (Commons / OSM / zarządca) ----------
+
+/** PILOT = 5 obiektów pilotażu (seed); OSM = obiekty z importu OpenStreetMap. */
+export type FacilitySource = "PILOT" | "OSM";
+/** OWNER = zdjęcie wgrane przez zarządcę — zawsze przed zewnętrznymi. */
+export type PhotoSource = "WIKIMEDIA" | "OSM" | "OWNER";
+
+/** Atrybucja ODbL — jedna stała, żeby każdy ekran pokazywał identyczny tekst i link. */
+export const OSM_ATTRIBUTION = {
+  label: "© Współtwórcy OpenStreetMap",
+  url: "https://www.openstreetmap.org/copyright",
+  licence: "ODbL 1.0",
+} as const;
+
+/** Etykieta dla godzin i cen prawdziwych obiektów (wymyślone na potrzeby demo). */
+export const DEMO_DATA_LABEL = "dane demonstracyjne";
+
+export interface FacilityOrigin {
+  source: FacilitySource;
+  /** "way/179049292" — tylko OSM */
+  osmRef: string | null;
+  /** https://www.openstreetmap.org/way/179049292 */
+  osmUrl: string | null;
+  /** "Godziny i ceny: dane demonstracyjne (nie pochodzą od szkoły)." — null dla pilota */
+  dataNote: string | null;
+  /** false = adres niezweryfikowany (pokazujemy „Lublin” + współrzędne) */
+  addressVerified: boolean;
+}
+
+export interface PhotoAttribution {
+  /** Zwykły tekst, nigdy HTML. */
+  author: string;
+  /** np. "CC BY-SA 4.0" */
+  licence: string;
+  licenceUrl: string | null;
+  /** strona pliku na Commons / obiekt OSM */
+  sourceUrl: string | null;
+}
+
+export interface FacilityPhoto {
+  id: string;
+  facilityId: string;
+  source: PhotoSource;
+  /** zewnętrzny thumb (upload.wikimedia.org) albo "/api/v1/facilities/:id/photos/:photoId/raw?v=<sha8>" */
+  url: string;
+  width: number;
+  height: number;
+  alt: string;
+  /** np. "Budynek szkoły (nie sam obiekt)" */
+  caption: string | null;
+  /** null dla OWNER → UI pokazuje „Zdjęcie: zarządca obiektu” */
+  attribution: PhotoAttribution | null;
+  position: number;
+  /** W odpowiedziach publicznych zawsze false (ukryte widzi tylko zarządca przy ?all=1). */
+  hidden: boolean;
+  createdAt: string;
+}
+
+/** Limity wgrywania zdjęć zarządcy — wspólne dla walidacji w przeglądarce i na serwerze. */
+export const PHOTO_LIMITS = {
+  maxBytes: 5 * 1024 * 1024,
+  maxOwnerPhotos: 12,
+  mimes: ["image/jpeg", "image/png", "image/webp"],
+  minSide: 200,
+  maxSide: 8000,
+} as const;
+
+/** Pochodzenie dla obiektów pilotażu — mappery kopiują je ({ ...PILOT_ORIGIN }) dla każdego wiersza PILOT. */
+export const PILOT_ORIGIN: Readonly<FacilityOrigin> = {
+  source: "PILOT",
+  osmRef: null,
+  osmUrl: null,
+  dataNote: null,
+  addressVerified: true,
+};

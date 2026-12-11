@@ -4,6 +4,7 @@ import { useResident } from "../state/store";
 import { confirmedView } from "../state/selectors";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
+import { SheetFooter } from "../sheet/SheetFooter";
 
 // Ekran „Bilet kupiony” / „Rezerwacja potwierdzona” (template.html l. 428–445).
 // Kolejność animacji opowiada historię sukcesu: najpierw wyskakuje białe kółko (sg-pop 420 ms, start 80 ms),
@@ -51,13 +52,15 @@ export function Confirmed() {
           </>
         )}
       </div>
-      <div className="flex flex-col gap-[6px] px-[16px] pb-[22px] pt-[14px]">
+      {/* Przyciski w slocie stopki (przy dolnej krawędzi w trakcie wjazdu arkusza); treść wyżej się nie przewija,
+          więc nie potrzebuje rezerwy miejsca. Dół rośnie do wstawki paska Home. */}
+      <SheetFooter className="flex flex-col gap-[6px] bg-sg-canvas px-[16px] pb-[max(22px,var(--sg-sab,0px))] pt-[14px] animate-[sg-fade_320ms_ease]">
         {/* Bez zamówienia (np. odświeżenie strony z ?s=confirmed) nie ma czego pokazać — zostaje tylko powrót. */}
         {view && <Button onClick={() => actions.openAccess()}>{view.accessCta}</Button>}
         <Button variant="text" onClick={() => actions.goHome()}>
           Wróć do mapy
         </Button>
-      </div>
+      </SheetFooter>
     </div>
   );
 }

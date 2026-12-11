@@ -5,11 +5,13 @@ import { clockMode } from "../clock";
 import { warsawToUtc } from "../time";
 import { err } from "../errors";
 import { toDemand, toDevice, toEvent, toFacility, toGroup, toSchool } from "../mappers";
+import { VISIBLE_PHOTOS_INCLUDE } from "../domain/photos";
 
 export async function listFacilities(q: { kind?: C.FacilityKind; schoolId?: string }): Promise<C.Facility[]> {
   const rows = await prisma.facility.findMany({
     where: { ...(q.kind ? { kind: q.kind } : {}), ...(q.schoolId ? { schoolId: q.schoolId } : {}) },
-    include: { resources: true, zones: true },
+    // [v0.5] zdjęcia bez bytes — tylko do okładki (cover)
+    include: { resources: true, zones: true, photos: VISIBLE_PHOTOS_INCLUDE },
     orderBy: { id: "asc" },
   });
   return rows.map(toFacility);

@@ -18,6 +18,8 @@ import { Chip } from "../ui/Chip";
 import { ListRow } from "../ui/Rows";
 import { Segmented } from "../ui/Segmented";
 import { Stepper } from "../ui/Stepper";
+import { SheetFooter } from "../sheet/SheetFooter";
+import { CTA_BLOCK, CTA_H_CSS } from "./Results";
 
 // Ekran wyszukiwania w wysokim arkuszu (724 px). Pole tekstowe NIE jest tutaj — żyje w TopBar
 // (pasek nad arkuszem) i pisze do state.query. Ten ekran tylko reaguje na zapytanie:
@@ -113,7 +115,8 @@ export function Search() {
         {announce}
       </p>
       {typing ? (
-        <div className="flex grow flex-col overflow-y-auto px-[16px] pt-[4px] animate-[sg-fade_220ms_ease]">
+        // pb = zasłonięcie przez klawiaturę (--sg-kb z powłoki PWA): ostatnie podpowiedzi da się przewinąć nad nią.
+        <div className="flex grow flex-col overflow-y-auto px-[16px] pb-[var(--sg-kb,0px)] pt-[4px] animate-[sg-fade_220ms_ease]">
           {matches.map((x) => (
             <ListRow
               key={x.id}
@@ -197,11 +200,12 @@ export function Search() {
             </section>
           </div>
 
-          <div className="px-[16px] pb-[30px] pt-[12px]">
+          <div aria-hidden="true" className="shrink-0" style={{ height: CTA_H_CSS }} />
+          <SheetFooter className={`${CTA_BLOCK} animate-[sg-fade_300ms_ease]`}>
             <Button className="w-full" onClick={() => actions.runSearch()}>
               {searchCta(f)}
             </Button>
-          </div>
+          </SheetFooter>
         </div>
       )}
     </div>

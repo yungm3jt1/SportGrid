@@ -3,6 +3,7 @@
 import { useResident } from "../state/store";
 import { QUICK_ACTIVITIES } from "../state/selectors";
 import { BottomNav } from "../sheet/BottomNav";
+import { SheetFooter } from "../sheet/SheetFooter";
 import { Chip } from "../ui/Chip";
 
 // Ekran startowy w niskim arkuszu (186 px = grabber 18 + blok z chipami + nawigacja 76).
@@ -30,10 +31,10 @@ export function Home() {
           ))}
         </div>
       </div>
-      {/* margin-top: auto dociska nawigację do dołu arkusza niezależnie od wysokości bloku wyżej. */}
-      <div className="mt-auto">
+      {/* Nawigacja w slocie stopki — stoi przy dolnej krawędzi także w trakcie ruchu arkusza. */}
+      <SheetFooter className="animate-[sg-fade_260ms_ease]">
         <BottomNav active="home" />
-      </div>
+      </SheetFooter>
     </div>
   );
 }

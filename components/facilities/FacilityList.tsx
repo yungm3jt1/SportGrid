@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { FACILITY_KIND_LABEL, formatDuration, formatPrice, getApi, plural, SPORT_LABEL, userMessage, type Device, type Facility, type FacilityStatus } from "@/lib/client";
+import { FACILITY_KIND_LABEL, formatDuration, formatPrice, getApi, OSM_ATTRIBUTION, plural, SPORT_LABEL, userMessage, type Device, type Facility, type FacilityStatus } from "@/lib/client";
 import { loadCatalog, type Catalog } from "@/lib/client/catalog";
 import { useQuery } from "@/lib/client/hooks";
 import { Badge, FacilityStatusBadge } from "../ui/Badge";
@@ -14,14 +14,27 @@ import { Notice } from "../ui/States";
 /** Lista obiektów z konfiguracją i zmianą statusu (PATCH /admin/facilities/:id — tylko operator). */
 export function FacilityList({ catalog, onChanged }: { catalog: Catalog; onChanged: () => void }) {
   const devices = useQuery(() => getApi().devices(), []);
+  const hasOsm = catalog.facilities.some((f) => f.origin.source === "OSM");
   return (
-    <ul className="space-y-4">
-      {catalog.facilities.map((f) => (
-        <li key={f.id}>
-          <FacilityCard facility={f} schoolName={catalog.schoolById.get(f.schoolId)?.name} devices={(devices.data?.items ?? []).filter((d) => d.facilityId === f.id)} onChanged={onChanged} />
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="space-y-4">
+        {catalog.facilities.map((f) => (
+          <li key={f.id}>
+            <FacilityCard facility={f} schoolName={catalog.schoolById.get(f.schoolId)?.name} devices={(devices.data?.items ?? []).filter((d) => d.facilityId === f.id)} onChanged={onChanged} />
+          </li>
+        ))}
+      </ul>
+      {/* ODbL: nazwy, adresy i położenie obiektów z importu OSM wymagają atrybucji tam, gdzie są pokazywane. */}
+      {hasOsm && (
+        <p className="mt-4 text-sm text-ink-muted">
+          Obiekty oznaczone „OSM”: dane{" "}
+          <a href={OSM_ATTRIBUTION.url} target="_blank" rel="noopener noreferrer" className="font-medium text-brand hover:underline">
+            {OSM_ATTRIBUTION.label}
+          </a>{" "}
+          ({OSM_ATTRIBUTION.licence}); godziny i ceny to dane demonstracyjne.
+        </p>
+      )}
+    </>
   );
 }
 
@@ -56,6 +69,7 @@ function FacilityCard({ facility: f, schoolName, devices, onChanged }: { facilit
             <FacilityStatusBadge status={f.status} />
             {f.rules.requiresStaff && <Badge tone="info">Wymagany nadzór</Badge>}
             {f.rules.bookingMode === "GROUPS_ONLY" && <Badge tone="info">Tylko grupy</Badge>}
+            {f.origin.source === "OSM" && <Badge tone="neutral">OSM</Badge>}
           </div>
           <h2 className="mt-1.5 font-semibold">{f.name}</h2>
           <p className="text-sm text-ink-muted">
@@ -136,6 +150,10 @@ function FacilityCard({ facility: f, schoolName, devices, onChanged }: { facilit
         {" · "}
         <Link href="/operator/schedule" className="font-medium text-brand hover:underline">
           Harmonogram
+        </Link>
+        {" · "}
+        <Link href={`/operator/facilities/${encodeURIComponent(f.id)}/photos`} className="font-medium text-brand hover:underline" data-testid="facility-photos-link">
+          Zdjęcia
         </Link>
       </div>
     </Card>

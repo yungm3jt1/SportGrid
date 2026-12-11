@@ -1,9 +1,11 @@
 "use client";
 
+import { useRef } from "react";
+import { useWakeLock } from "@/components/pwa/useWakeLock";
 import { useResident } from "../state/store";
 import { GATE_TAPPABLE, gateView, type GateButton, type GateView } from "../state/selectors";
 import { Icon } from "../ui/Icon";
-import { Spinner } from "../ui/Spinner";
+import { Spinner, useEssentialMotion } from "../ui/Spinner";
 import { cn } from "../../ui/cn";
 
 // Nakładka furtki (template.html linie 611–637). Cała logika stanów siedzi w selektorze gateView
@@ -28,10 +30,18 @@ const BTN_SKIN: Record<GateButton, string> = {
 
 export function Gate() {
   const { state, actions, data } = useResident();
-  const view = gateView(state, data, data.nowMs);
+  const live = state.screen === "gate";
+  // Przy zamykaniu (wyjazd w dół, ResidentApp) stan furtki jest już wyzerowany — pokazujemy ostatni widok,
+  // żeby w trakcie wyjazdu nie mignął stan „gotowa”.
+  const liveView = gateView(state, data, data.nowMs);
+  const lastView = useRef(liveView);
+  if (live) lastView.current = liveView;
+  const view = live ? liveView : lastView.current;
+  // Ekran nie gaśnie, gdy telefon trzymamy przy furtce (Screen Wake Lock; bez wsparcia — nic się nie dzieje).
+  useWakeLock(live);
 
   return (
-    <div className="absolute inset-0 box-border flex flex-col bg-sg-canvas px-[16px] pb-[22px] pt-[56px] animate-[sg-up_420ms_cubic-bezier(0.22,0.8,0.2,1)]">
+    <div className="absolute inset-0 box-border flex flex-col bg-sg-canvas px-[16px] pb-[max(22px,var(--sg-sab,0px))] pt-[var(--sg-top,56px)] animate-[sg-up_420ms_cubic-bezier(0.22,0.8,0.2,1)]">
       <div className="flex shrink-0 items-center justify-between">
         <button
           type="button"
@@ -62,6 +72,11 @@ function GateBody({ view }: { view: GateView }) {
   // ta sama lista chroni flows.gateOpen, więc UI i logika nie mogą się rozjechać.
   const disabled = view.disabled || !GATE_TAPPABLE.has(view.phase);
   const busy = view.spinning || view.pulsing;
+  // Pierścień „łączę” i puls „otwieram” to wskaźniki postępu — przy ograniczonym ruchu pulsują łagodnie.
+  const spinRef = useRef<HTMLSpanElement>(null);
+  const pulseRef = useRef<HTMLSpanElement>(null);
+  useEssentialMotion(spinRef, view.spinning);
+  useEssentialMotion(pulseRef, view.pulsing);
 
   return (
     <>
@@ -73,12 +88,14 @@ function GateBody({ view }: { view: GateView }) {
         <div className="relative flex h-[264px] w-[264px] items-center justify-center">
           {view.spinning && (
             <span
+              ref={spinRef}
               aria-hidden="true"
               className="absolute inset-0 box-border rounded-full border-[3px] border-solid border-sg-line border-t-sg-text animate-[sg-spin_900ms_linear_infinite]"
             />
           )}
           {view.pulsing && (
             <span
+              ref={pulseRef}
               aria-hidden="true"
               className="absolute inset-0 box-border rounded-full border-[3px] border-solid border-sg-text animate-[sg-pulse_1100ms_ease-out_infinite]"
             />
@@ -143,7 +160,8 @@ function GateBody({ view }: { view: GateView }) {
 function GateFallback() {
   const { data } = useResident();
   const failed = Boolean(data.bookingsError);
-  const missing = !failed && !data.bookingsLoading && data.bookings !== undefined;
+  // Katalog też musi być gotowy — inaczej gateView jest pusty tylko chwilowo, a nie z braku rezerwacji.
+  const missing = !failed && !data.bookingsLoading && data.bookings !== undefined && data.catalog !== undefined;
 
   return (
     <div className="flex grow flex-col items-center justify-center gap-[16px] text-center">

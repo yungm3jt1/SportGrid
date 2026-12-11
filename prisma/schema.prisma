@@ -113,6 +113,8 @@ model School {
   addressLabel String
   /// Reguły pracy szkoły (godziny lekcyjne, weekendy, wymagania) — patrz seed
   rules        Json
+  /// [v0.5] "way/291677814" — szkoła zaimportowana z OpenStreetMap; null dla pilota
+  osmRef       String?    @unique
   users        User[]
   facilities   Facility[]
 }
@@ -176,10 +178,22 @@ model Facility {
   accessibility  Json
   /// v0.3: czas utworzenia (seed: data historyczna; konfiguracja: zegar serwera)
   createdAt      DateTime       @default(now())
+  // [v0.5] pochodzenie danych (addytywnie; pilot = wartości domyślne)
+  /// PILOT = seed; OSM = import prisma/data/lublin-real-facilities.json (npm run db:import-real)
+  source         FacilitySource @default(PILOT)
+  /// "way/179049292" — klucz importu OSM
+  osmRef         String?        @unique
+  /// krótka nazwa do pinów i listy (np. "Basen SP 23")
+  shortName      String?
+  /// np. "Godziny i ceny: dane demonstracyjne…" — null dla pilota
+  dataNote       String?
+  /// false = brak adresu w OSM (UI: „Lublin · adres do potwierdzenia”)
+  addressVerified Boolean       @default(true)
   resources      Resource[]
   zones          Zone[]
   devices        Device[]
   events         Event[]
+  photos         FacilityPhoto[]
 }
 
 model Zone {
@@ -561,4 +575,52 @@ model DeviceRuntime {
   configError     String?
   /// zdarzenie DEVICE_OFFLINE zapisane; czyszczone przy kolejnym kontakcie
   offlineLoggedAt DateTime?
+}
+
+// ---------------- [v0.5] Prawdziwe obiekty (OSM) i zdjęcia ----------------
+// Migracja wyłącznie addytywna. Uwaga: seed (TRUNCATE "Facility" CASCADE) czyści też zdjęcia — po nim npm run db:import-real.
+
+enum FacilitySource {
+  PILOT
+  OSM
+}
+
+enum PhotoSource {
+  WIKIMEDIA
+  OSM
+  OWNER // wgrane przez zarządcę — zawsze przed zewnętrznymi
+}
+
+/// Zdjęcie obiektu: zewnętrzne (metadane Commons wbudowane w fixture, hotlink miniatury) albo plik zarządcy w bazie.
+model FacilityPhoto {
+  id          String      @id @default(cuid())
+  facilityId  String
+  facility    Facility    @relation(fields: [facilityId], references: [id], onDelete: Cascade)
+  source      PhotoSource
+  /// zewnętrzne: "commons:<pageid>" / "osm:<ref>" — klucz idempotentnego importu; OWNER: null
+  externalKey String?
+  /// zewnętrzna miniatura; OWNER: null (serwowane z /raw)
+  url         String?
+  /// OWNER: plik (≤ 5 MB, JPEG bez EXIF/XMP) — nigdy nie wybierany w listach
+  bytes       Bytes?
+  sha256      String?
+  /// typ rozpoznany po magic bytes (nie zadeklarowany przez klienta)
+  mime        String
+  width       Int
+  height      Int
+  alt         String
+  caption     String?
+  author      String?
+  licence     String?
+  licenceUrl  String?
+  sourceUrl   String?
+  position    Int         @default(0)
+  /// wybór zarządcy — import go nie nadpisuje
+  hidden      Boolean     @default(false)
+  createdById String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@unique([facilityId, externalKey])
+  @@index([facilityId, source, position])
 }

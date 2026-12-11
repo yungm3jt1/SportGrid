@@ -34,6 +34,8 @@ export interface AdminInput {
   resource: ZIn<Api["CreateResourceBody"]>;
   openingHours: ZIn<Api["OpeningHoursBody"]>;
   device: ZIn<Api["CreateDeviceBody"]>;
+  /** [v0.5] PATCH zdjęcia: hidden / alt / caption */
+  photoUpdate: ZIn<Api["UpdatePhotoBody"]>;
 }
 
 /** [v0.4] Wejścia endpointów CONTROL (typy z Zod kontraktu — bez kodu Zod w bundlu). */

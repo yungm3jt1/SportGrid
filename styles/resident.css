@@ -99,8 +99,11 @@
     color: #f5f5f5;
     text-decoration: none;
   }
-  .sg-app a:hover {
-    color: #ffffff;
+  /* Tylko z prawdziwym kursorem — na dotyku :hover „przykleja się” po stuknięciu. */
+  @media (hover: hover) {
+    .sg-app a:hover {
+      color: #ffffff;
+    }
   }
   /* Każdy przycisk „ugina się” przy naciśnięciu (scale .97, 120 ms) — główny sygnał dotyku. */
   .sg-app button {
@@ -129,8 +132,89 @@
   }
 }
 
+/* ───────────── Powłoka PWA na iOS (ios-pwa-audit.md §2) ─────────────
+   W karcie Safari wszystkie wstawki bezpieczne = 0, więc max(prototyp, env()) daje piksele prototypu;
+   w trybie standalone (black-translucent) treść schodzi pod pasek statusu i wskaźnik Home. */
+
+/* Dokument tylko wtedy, gdy zamontowana jest aplikacja mieszkańca (:has — Safari 15.4+).
+   Bez przewijania dokumentu nie ma „gumowania” całej strony, a tło pod notchem, przy overscrollu
+   i w szczelinie nad klawiaturą jest ciemne zamiast jasnego papieru z civic.css. */
+html:has(.sg-app),
+html:has(.sg-app) body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #09090b;
+}
+
+@layer base {
+  .sg-app {
+    /* Kontrakt zmiennych (PLAN §1.4) — grupa B tylko z nich korzysta. */
+    --sg-sat: env(safe-area-inset-top, 0px);
+    --sg-sab: env(safe-area-inset-bottom, 0px);
+    /* Prototyp zaczyna treść na 56 px; Dynamic Island ma wstawkę 59–62 px. */
+    --sg-top: max(56px, calc(var(--sg-sat) + 6px));
+    /* Zasłonięcie przez klawiaturę — nadpisuje useStandaloneShell na ramce. */
+    --sg-kb: 0px;
+    /* Nadwyżka wstawki dolnej ponad 20 px, które prototyp już rezerwował pod pasek gestów. */
+    --sg-sab-extra: max(0px, calc(var(--sg-sab) - 20px));
+
+    -webkit-tap-highlight-color: transparent; /* szary błysk przy każdym stuknięciu */
+    -webkit-touch-callout: none; /* menu „kopiuj/otwórz link” po przytrzymaniu pinezki, wiersza, zdjęcia */
+    touch-action: manipulation; /* bez zoomu dwukrotnym stuknięciem na elementach interfejsu */
+  }
+  /* Przytrzymanie przycisku nie zaznacza tekstu; pola i treść oznaczona data-selectable — tak. */
+  .sg-app :is(button, [role="button"], a, label) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .sg-app :is(input, textarea, [data-selectable]) {
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
+  }
+  /* Przewijana lista nie „przekazuje” przewijania mapie ani arkuszowi pod spodem. */
+  .sg-app :is(.overflow-y-auto, .overflow-x-auto, .overflow-auto) {
+    overscroll-behavior: contain;
+  }
+  /* Safari dokłada własną lupkę, krzyżyk i zaokrąglenie do input[type=search]. */
+  .sg-app input[type="search"] {
+    -webkit-appearance: none;
+    appearance: none;
+    border-radius: 0;
+  }
+  .sg-app input[type="search"]::-webkit-search-decoration,
+  .sg-app input[type="search"]::-webkit-search-cancel-button {
+    -webkit-appearance: none;
+  }
+  /* Bezpiecznik: iOS powiększa stronę przy fokusie pola < 16 px. Wszystkie pola mają już ≥ 16 px
+     z klas Tailwinda (warstwa utilities wygrywa) — reguła łapie tylko pola bez rozmiaru. */
+  .sg-app :is(input, select, textarea) {
+    font-size: max(16px, 1em);
+  }
+}
+
+@layer components {
+  /* Ramka aplikacji: fixed = zawsze równa layout viewportowi. 100dvh w standalone potrafi być
+     krótsze o pasek statusu po obrocie / wznowieniu, a klawiatura „przewija” dokument przy ramce relative. */
+  .sg-frame {
+    position: fixed;
+    inset: 0;
+    margin-inline: auto;
+    width: 100%;
+    max-width: 430px;
+    overflow: hidden;
+  }
+  /* Arkusz modalny podnoszony nad klawiaturę: bottom: var(--sg-kb). Przejście wyłącza reduced-motion niżej. */
+  .sg-kb-lift {
+    bottom: var(--sg-kb);
+    transition: bottom 250ms var(--ease-sg);
+  }
+}
+
 /* Wyłącznik ruchu jak w prototypie: bez animacji i przejść (stany `both` lądują w stanie końcowym).
-   Poza warstwą i z !important, żeby wygrał z klasami animate-[…] i stylami inline. */
+   Poza warstwą i z !important, żeby wygrał z klasami animate-[…] i stylami inline.
+   Obejmuje też przejście `bottom` przy klawiaturze (.sg-kb-lift) — arkusz od razu staje nad nią. */
 @media (prefers-reduced-motion: reduce) {
   .sg-app *,
   .sg-app *::before,

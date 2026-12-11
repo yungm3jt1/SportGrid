@@ -1,8 +1,10 @@
 // DEMO: opisy, udogodnienia i zasady obiektów (teksty z prototypu) — usunie je pole `content` w Facility z /api/v1.
 // Z API bierzemy to, co już jest prawdziwe: dyscypliny (resource.sports), "Wejście bez barier"
 // (accessibility.stepFreeAccess) i godziny (school.rules). Reszta to teksty prototypu per rodzaj obiektu.
+// Obiekty z OSM to prawdziwe miejsca: nie wolno im dopisywać wymyślonych „Tak” przy szatniach,
+// więc udogodnienia mają „Brak danych”, a opis jest jawnie przykładowy.
 
-import { SPORT_LABEL, type Facility, type School } from "@/lib/client";
+import { DEMO_DATA_LABEL, SPORT_LABEL, type Facility, type School } from "@/lib/client";
 
 export type ContentKind = "pool" | "hall" | "pitch";
 
@@ -17,6 +19,10 @@ export interface FacilityContent {
   hoursRows: [string, string][];
   /** Nagłówek akordeonu: "Dziś do 21:00" albo "Dziś zamknięte". */
   hoursToday: string;
+  /** "Godziny i ceny: dane demonstracyjne …" dla obiektów z OSM; null dla pilota. */
+  dataNote: string | null;
+  /** true = obiekt z importu OSM (prawdziwe miejsce, wymyślony grafik). */
+  real: boolean;
 }
 
 export function contentKind(facility: Facility): ContentKind {
@@ -38,6 +44,11 @@ const AMENITIES: Record<ContentKind, [string, string][]> = {
   hall: [["Szatnie", "Tak"], ["Prysznice", "Tak"], ["Toalety", "Tak"], ["Sprzęt", "Kosze, siatka, słupki"]],
   pitch: [["Szatnie", "Tak"], ["Prysznice", "Brak"], ["Toalety", "Tak"], ["Oświetlenie", "Tak"]],
 };
+
+/** Prefiks opisu prawdziwego obiektu — tekst rodzaju jest ogólny, nie opisuje tego konkretnego miejsca. */
+export const SAMPLE_ABOUT_PREFIX = "Opis przykładowy.";
+/** Wartość udogodnienia, o którym OSM nic nie mówi. */
+export const NO_DATA = "Brak danych";
 
 const RULES: Record<ContentKind, string[]> = {
   pool: [
@@ -68,6 +79,7 @@ export function facilityContent(facility: Facility, school: School | undefined, 
       ? POOL_SPORTS
       : [...new Set(facility.resources.flatMap((r) => r.sports))].map((s) => SPORT_LABEL[s] ?? s);
   const stepFree = facility.accessibility?.stepFreeAccess === true;
+  const real = facility.origin?.source === "OSM";
 
   const r = school?.rules;
   const weekday = r ? `${loose(r.weekdayFrom)}–${loose(r.weekdayTo)}` : "Zamknięte";
@@ -77,10 +89,15 @@ export function facilityContent(facility: Facility, school: School | undefined, 
   const isWeekend = dow === 0 || dow === 6;
   const todayTo = r ? (isWeekend ? r.weekendTo : r.weekdayTo) : null;
 
+  // Prawdziwy obiekt: te same wiersze (układ arkusza bez zmian), ale bez zmyślonych odpowiedzi.
+  const amenities: [string, string][] = real
+    ? [...AMENITIES[kind].map(([k]): [string, string] => [k, NO_DATA]), ["Wejście bez barier", NO_DATA]]
+    : [...AMENITIES[kind], ["Wejście bez barier", stepFree ? "Tak" : "Nie"]];
+
   return {
-    about: ABOUT[kind],
+    about: real ? `${SAMPLE_ABOUT_PREFIX} ${ABOUT[kind]}` : ABOUT[kind],
     sports,
-    amenities: [...AMENITIES[kind], ["Wejście bez barier", stepFree ? "Tak" : "Nie"]],
+    amenities,
     rules: RULES[kind],
     hoursRows: [
       ["Poniedziałek–piątek", weekday],
@@ -88,5 +105,7 @@ export function facilityContent(facility: Facility, school: School | undefined, 
       ["Niedziela", weekend],
     ],
     hoursToday: todayTo ? `Dziś do ${loose(todayTo)}` : "Dziś zamknięte",
+    dataNote: real ? (facility.origin.dataNote ?? `Godziny i ceny: ${DEMO_DATA_LABEL}.`) : null,
+    real,
   };
 }

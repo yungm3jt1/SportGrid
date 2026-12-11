@@ -1,6 +1,8 @@
 "use client";
 
+import { useRef } from "react";
 import { userMessage } from "@/lib/client";
+import { useWakeLock } from "@/components/pwa/useWakeLock";
 import { useResident } from "../state/store";
 import { ticketView } from "../state/selectors";
 import { Button } from "../ui/Button";
@@ -49,7 +51,14 @@ function Fact({ label, value }: { label: string; value: string }) {
 
 export function TicketView() {
   const { state, actions, data } = useResident();
-  const tv = ticketView(state, data, data.nowMs);
+  const live = state.screen === "ticket";
+  // W trakcie wyjazdu (zamknięcie, ResidentApp) zostaje ostatni widok biletu.
+  const liveTv = ticketView(state, data, data.nowMs);
+  const lastTv = useRef(liveTv);
+  if (live) lastTv.current = liveTv;
+  const tv = live ? liveTv : lastTv.current;
+  // Kod QR skanuje pracownik — ekran nie może zgasnąć w kolejce (Screen Wake Lock).
+  useWakeLock(live);
 
   return (
     // Nakładka nie ma nagłówka h1 — po otwarciu fokus trafia na jej kontener (data-sg-focus, patrz ResidentApp).
@@ -58,7 +67,7 @@ export function TicketView() {
       aria-label="Bilet"
       data-sg-focus
       tabIndex={-1}
-      className="absolute inset-0 box-border flex flex-col gap-[14px] bg-sg-canvas px-[20px] pb-[30px] pt-[56px] outline-none animate-[sg-up_420ms_cubic-bezier(0.22,0.8,0.2,1)]"
+      className="absolute inset-0 box-border flex flex-col gap-[14px] bg-sg-canvas px-[20px] pb-[max(30px,var(--sg-sab,0px))] pt-[var(--sg-top,56px)] outline-none animate-[sg-up_420ms_cubic-bezier(0.22,0.8,0.2,1)]"
     >
       <div className="flex shrink-0 items-center justify-between">
         {/* margin -10 px wyrównuje samą ikonę X do marginesu 20 px, a cel dotyku zostaje 44×44. */}

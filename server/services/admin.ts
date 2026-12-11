@@ -17,6 +17,7 @@ import { AppError, err } from "../errors";
 import { newToken, sha256Hex } from "../crypto";
 import { addDays, warsawToUtc, weekday } from "../time";
 import { toDevice, toFacility, toResource, toSchool } from "../mappers";
+import { VISIBLE_PHOTOS_INCLUDE } from "../domain/photos";
 import { logEvent } from "./events";
 import { outputCreateData, outputsForRegistration, toControlOutputs, validateOutputSet } from "./control";
 
@@ -40,7 +41,7 @@ async function ensureFree(kind: string, exists: Promise<unknown | null>, id: str
 }
 
 async function loadFacility(id: string) {
-  const f = await prisma.facility.findUnique({ where: { id }, include: { resources: true, zones: true } });
+  const f = await prisma.facility.findUnique({ where: { id }, include: { resources: true, zones: true, photos: VISIBLE_PHOTOS_INCLUDE } });
   if (!f) throw err.notFound("Obiekt");
   return f;
 }
@@ -206,13 +207,41 @@ export async function setOpeningHours(
   if (days > MAX_OPENING_DAYS) throw err.validation(`Maksymalnie ${MAX_OPENING_DAYS} dni na jedno wywołanie`);
   for (const w of input.weekly) if (w.to <= w.from) throw err.validation(`Okno ${w.from}–${w.to}: koniec musi być po początku`);
 
-  const wanted: { resourceId: string; startAt: Date; endAt: Date }[] = [];
-  for (let i = 0; i < days; i++) {
-    const date = addDays(input.from, i);
+  const res = await materializeWindows(prisma, { resourceIds, from: input.from, days, weekly: input.weekly, type: "OPERATOR", reason: input.reason, createdById: user.id, at, onOverlap: "throw" });
+  await logEvent(prisma, { facilityId, type: "OPENING_HOURS_SET", timestamp: at, actorId: user.id, message: `Ustawiono godziny udostępnienia ${input.from} – ${input.to} (${res.created} okien)`, metadata: { resourceIds, created: res.created } });
+  return { created: res.created, skippedExisting: res.skippedExisting, resourceIds };
+}
+
+type WindowSpec = { resourceId: string; startAt: Date; endAt: Date };
+
+/**
+ * [v0.5] Wspólny rdzeń setOpeningHours i importu prawdziwych obiektów (scripts/import-real-facilities.ts):
+ * rozwija tygodniowe okna na dni (czas lokalny Europe/Warsaw) i wstawia tylko te, których nie ma
+ * w identycznej postaci (resourceId, start, koniec, typ). Bez sprawdzania roli — robi to wywołujący.
+ * onOverlap: "throw" = SCHEDULE_CONFLICT (API operatora), "skip" = pomiń kolidujące (import jest idempotentny
+ * i nie może nadpisywać ręcznych zmian operatora).
+ */
+export async function materializeWindows(
+  db: Prisma.TransactionClient | typeof prisma,
+  opts: {
+    resourceIds: string[];
+    from: string;
+    days: number;
+    weekly: { weekdays: number[]; from: string; to: string }[];
+    type: "OPERATOR" | "SCHOOL";
+    reason: string;
+    createdById: string | null;
+    at: Date;
+    onOverlap: "throw" | "skip";
+  },
+): Promise<{ created: number; skippedExisting: number; skippedOverlap: number }> {
+  const wanted: WindowSpec[] = [];
+  for (let i = 0; i < opts.days; i++) {
+    const date = addDays(opts.from, i);
     const wd = weekday(date) === 0 ? 7 : weekday(date);
-    for (const w of input.weekly) {
+    for (const w of opts.weekly) {
       if (!w.weekdays.includes(wd)) continue;
-      for (const resourceId of resourceIds) wanted.push({ resourceId, startAt: warsawToUtc(date, w.from), endAt: warsawToUtc(date, w.to) });
+      for (const resourceId of opts.resourceIds) wanted.push({ resourceId, startAt: warsawToUtc(date, w.from), endAt: warsawToUtc(date, w.to) });
     }
   }
   // spójność: okna jednego zasobu nie mogą się nakładać (siatka slotów liczona od początku okna)
@@ -220,20 +249,24 @@ export async function setOpeningHours(
     const clash = wanted.find((b) => b !== a && b.resourceId === a.resourceId && a.startAt < b.endAt && b.startAt < a.endAt);
     if (clash) throw err.validation(`Nakładające się okna w konfiguracji (${a.startAt.toISOString()})`);
   }
-  const existing = await prisma.scheduleBlock.findMany({
-    where: { resourceId: { in: resourceIds }, type: "OPERATOR", startAt: { lt: warsawToUtc(addDays(input.to, 1), "00:00") }, endAt: { gt: warsawToUtc(input.from, "00:00") } },
+  const lastDay = addDays(opts.from, opts.days - 1);
+  const existing = await db.scheduleBlock.findMany({
+    where: { resourceId: { in: opts.resourceIds }, type: opts.type, startAt: { lt: warsawToUtc(addDays(lastDay, 1), "00:00") }, endAt: { gt: warsawToUtc(opts.from, "00:00") } },
   });
-  const same = (a: { resourceId: string; startAt: Date; endAt: Date }, b: typeof a) => a.resourceId === b.resourceId && a.startAt.getTime() === b.startAt.getTime() && a.endAt.getTime() === b.endAt.getTime();
-  const toCreate = wanted.filter((w) => !existing.some((e) => same(e, w)));
-  const overlapping = toCreate.filter((w) => existing.some((e) => e.resourceId === w.resourceId && w.startAt < e.endAt && e.startAt < w.endAt));
-  if (overlapping.length) {
+  const same = (a: WindowSpec, b: WindowSpec) => a.resourceId === b.resourceId && a.startAt.getTime() === b.startAt.getTime() && a.endAt.getTime() === b.endAt.getTime();
+  const fresh = wanted.filter((w) => !existing.some((e) => same(e, w)));
+  const overlaps = (w: WindowSpec) => existing.some((e) => e.resourceId === w.resourceId && w.startAt < e.endAt && e.startAt < w.endAt);
+  const overlapping = fresh.filter(overlaps);
+  if (overlapping.length && opts.onOverlap === "throw") {
     throw new AppError("SCHEDULE_CONFLICT", "Nowe okna nakładają się na istniejące okna MOSiR — usuń lub zmień istniejące", { count: overlapping.length });
   }
-  await prisma.scheduleBlock.createMany({
-    data: toCreate.map((w) => ({ ...w, type: "OPERATOR" as const, reason: input.reason, createdById: user.id, createdAt: at })),
-  });
-  await logEvent(prisma, { facilityId, type: "OPENING_HOURS_SET", timestamp: at, actorId: user.id, message: `Ustawiono godziny udostępnienia ${input.from} – ${input.to} (${toCreate.length} okien)`, metadata: { resourceIds, created: toCreate.length } });
-  return { created: toCreate.length, skippedExisting: wanted.length - toCreate.length, resourceIds };
+  const toCreate = fresh.filter((w) => !overlaps(w));
+  if (toCreate.length) {
+    await db.scheduleBlock.createMany({
+      data: toCreate.map((w) => ({ ...w, type: opts.type, reason: opts.reason, createdById: opts.createdById, createdAt: opts.at })),
+    });
+  }
+  return { created: toCreate.length, skippedExisting: wanted.length - fresh.length, skippedOverlap: overlapping.length };
 }
 
 const UNLOCK_KINDS = new Set(["LOCK", "GATE", "TURNSTILE"]);

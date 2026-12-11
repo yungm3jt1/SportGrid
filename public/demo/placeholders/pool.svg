@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 600" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Ilustracja basenu">
+  <rect width="780" height="600" fill="#1F1F22"/>
+  <rect x="110" y="120" width="560" height="360" rx="14" fill="#141B21" stroke="#2E3B45" stroke-width="4"/>
+  <g stroke="#2A3640" stroke-width="3" stroke-dasharray="14 12">
+    <path d="M130 180h520M130 240h520M130 300h520M130 360h520M130 420h520"/>
+  </g>
+  <g stroke="#3A4A56" stroke-width="6" stroke-linecap="round">
+    <path d="M150 150v60M150 450v-60M630 150v60M630 450v-60"/>
+  </g>
+  <g fill="none" stroke="#3A3A3F" stroke-width="6" stroke-linecap="round">
+    <path d="M700 150v110M730 150v110M700 180h30M700 220h30"/>
+    <path d="M700 150c0-24 30-24 30 0"/>
+  </g>
+</svg>

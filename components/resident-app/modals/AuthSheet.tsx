@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import { CODE_DIGITS, PHONE_DIGITS } from "@/lib/demo";
 import { useResident } from "../state/store";
 import { authView } from "../state/selectors";
 import { Button } from "../ui/Button";
 import { Spinner } from "../ui/Spinner";
+import { FADE_OUT, SLIDE_DOWN, useExitAnimation, usePresence } from "../ui/usePresence";
 import { useModalFocus } from "./useModalFocus";
+import { MODAL_BACKDROP_EXIT, MODAL_EXIT_MS, MODAL_SHEET_CLASS, MODAL_SHEET_STYLE } from "./modalSheet";
 
 // DEMO: logowanie SMS jest udawane (lib/demo/auth.ts) — dowolny numer i kod logują na konto z seeda.
 
@@ -27,6 +29,7 @@ export function AuthSheet() {
 
   const rootRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
+  const backdropRef = useRef<HTMLButtonElement>(null);
   const phoneTitleId = useId();
   const codeTitleId = useId();
 
@@ -42,11 +45,22 @@ export function AuthSheet() {
     sheetRef.current?.focus({ preventScroll: true });
   }, [focusKey]);
 
-  if (!view.open) return null;
+  // Wyjście: arkusz zjeżdża (240 ms), tło gaśnie (200 ms); fokus wraca od razu (useModalFocus na `open`).
+  const presence = usePresence(view.open, MODAL_EXIT_MS);
+  useExitAnimation(sheetRef, presence.closing, SLIDE_DOWN, { duration: MODAL_EXIT_MS });
+  useExitAnimation(backdropRef, presence.closing, FADE_OUT, MODAL_BACKDROP_EXIT);
+  // Ostatnia otwarta treść — po zamknięciu krok logowania jest już „none”, a wyjeżdżać ma to, co było widać.
+  const lastRef = useRef<ReactNode>(null);
 
-  return (
+  if (!presence.mounted) return null;
+  // Zamykana kopia: `inert` + ukryta przed czytnikiem — fokus i role nie trafiają w wyjeżdżający arkusz.
+  // Ta sama struktura drzewa co przy otwartym arkuszu, więc React nie montuje go od nowa (bez powtórki wjazdu).
+  if (!view.open) return shell(lastRef.current, true);
+
+  const content: ReactNode = (
     <div ref={rootRef} className="absolute inset-0">
       <button
+        ref={backdropRef}
         type="button"
         aria-label="Zamknij logowanie"
         onClick={actions.closeAuth}
@@ -58,7 +72,8 @@ export function AuthSheet() {
         aria-labelledby={view.codeStep ? codeTitleId : phoneTitleId}
         ref={sheetRef}
         tabIndex={-1}
-        className="absolute right-0 bottom-0 left-0 flex flex-col gap-[16px] rounded-[16px_16px_0_0] bg-sg-surface p-[22px_16px_22px] outline-none animate-[sg-up_380ms_cubic-bezier(0.22,0.8,0.2,1)]"
+        className={MODAL_SHEET_CLASS}
+        style={MODAL_SHEET_STYLE}
       >
         {view.phoneStep && (
           <form
@@ -147,6 +162,17 @@ export function AuthSheet() {
           </div>
         )}
       </div>
+    </div>
+  );
+  lastRef.current = content;
+  return shell(content, false);
+}
+
+/** Stała otoczka modala: przy zamykaniu tylko przełącza `inert`, nie zmienia struktury drzewa. */
+function shell(children: ReactNode, closing: boolean) {
+  return (
+    <div inert={closing} aria-hidden={closing || undefined} className={closing ? "pointer-events-none absolute inset-0" : "absolute inset-0"}>
+      {children}
     </div>
   );
 }

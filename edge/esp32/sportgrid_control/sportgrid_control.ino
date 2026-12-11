@@ -715,6 +715,42 @@ void handleSerial() {
       outs[i].servoOpen = true;
       outs[i].servoOpenedAt = millis();
       outs[i].servoHoldMs = 1500;
+    } else if (ch == 'p') {
+      // Diagnostyka PWM: próbkujemy poziom pinu serwa przez 200 ms (10 okresów 50 Hz).
+      // Oczekiwane wypełnienie: ~2,5% przy 0°, ~7% przy 90°. 0% = z pinu nie wychodzi sygnał.
+      int i = firstOfKind(K_SERVO);
+      if (i < 0) { Serial.println("[pwm] brak wyjścia SERVO"); continue; }
+      uint32_t hi = 0, n = 0, t0 = micros();
+      while (micros() - t0 < 200000u) { hi += digitalRead(outs[i].gpio) == HIGH; n++; }
+      Serial.printf("[pwm] gpio=%d attached=%d open=%d samples=%lu high=%.2f%% (0deg~2.5%%, 90deg~7%%)\n", outs[i].gpio,
+                    outs[i].servoAttached, outs[i].servoOpen, (unsigned long)n, n ? 100.0 * hi / n : 0.0);
+    } else if (ch == 'h') {
+      // Diagnostyka okablowania: szukamy pinu, do którego naprawdę wpięto sygnał serwa.
+      // Pin nr k (1..N) dostaje k ruchów 0°→90°→0°, więc liczba ruchów = pozycja na liście.
+      // Pomijamy piny niebezpieczne na S3: strapping (0,3,45,46), USB (19,20), flash/PSRAM (26–37), UART0 (43,44) i LED (4).
+      static const int HUNT[] = {18, 17, 8, 16, 15, 5, 6, 7, 9};
+      const int n = sizeof(HUNT) / sizeof(HUNT[0]);
+      int si = firstOfKind(K_SERVO);
+      if (si >= 0 && outs[si].servoAttached) { ledcDetach(outs[si].gpio); outs[si].servoAttached = false; }
+      Serial.println("[hunt] start — policz ruchy serwa; liczba ruchów = pozycja pinu na liście");
+      for (int k = 0; k < n; k++) {
+        int pin = HUNT[k];
+        if (!ledcAttach(pin, sgc::SERVO_FREQ_HZ, sgc::SERVO_RES_BITS)) { Serial.printf("[hunt] %d. gpio=%d attach FAILED\n", k + 1, pin); continue; }
+        Serial.printf("[hunt] %d. gpio=%d -> %d ruch(y)\n", k + 1, pin, k + 1);
+        ledcWrite(pin, sgc::servoDuty(0));
+        delay(300);
+        for (int w = 0; w <= k; w++) {
+          ledcWrite(pin, sgc::servoDuty(90)); delay(450); esp_task_wdt_reset();
+          ledcWrite(pin, sgc::servoDuty(0));  delay(450); esp_task_wdt_reset();
+        }
+        ledcDetach(pin);
+        pinMode(pin, INPUT);  // wysoka impedancja — nic nie steruje przewodem poza testem
+        delay(1500);
+        esp_task_wdt_reset();
+      }
+      if (si >= 0) initOutput(outs[si], false);  // przywróć prawdziwą konfigurację serwa (zamknięte)
+      Serial.println("[hunt] koniec");
+      forceHeartbeat = true;
     } else if (ch == 'r') {
       Serial.println("[local] restart");
       delay(100);

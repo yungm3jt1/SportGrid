@@ -5,10 +5,11 @@ import type { OrderView } from "../../state/selectors";
 import { TONE_CLASS } from "./shared";
 
 // Nagłówek obiektu: "Wróć", nazwa 34 px / 800 i linia „adres · dostępność”.
-// Górny padding 56 px zostawia miejsce na pasek statusu telefonu — arkusz jest wtedy pełnoekranowy.
+// Górny padding 56 px (--sg-top) zostawia miejsce na pasek statusu telefonu — arkusz jest wtedy pełnoekranowy;
+// w trybie standalone rośnie do wstawki Dynamic Island.
 export function FacilityHeader({ o, onBack }: { o: OrderView; onBack: () => void }) {
   return (
-    <div className="flex flex-col px-[16px] pb-[14px] pt-[56px]">
+    <div className="flex flex-col px-[16px] pb-[14px] pt-[var(--sg-top,56px)]">
       <button
         type="button"
         aria-label="Wróć"

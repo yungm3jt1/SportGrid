@@ -7,6 +7,7 @@ import { Button } from "../../ui/Button";
 
 // Wysokości stopki z prototypu (`footH`): 147 px, a z przyciskiem toru 205 px (+14 odstępu +44 przycisk).
 // Lista nad stopką kończy się dokładnie tyle nad dołem, więc ostatnia sekcja nie chowa się pod stopką.
+// Na iPhonie z paskiem Home dół stopki rośnie do wstawki (34 px zamiast 22) — footerBottomCss dolicza różnicę.
 export const FOOTER_H = 147;
 export const FOOTER_H_LANE = 205;
 // Linia z licznikiem blokady (13 px × 18 px wiersza + 2 px odstępu) — dodatek względem prototypu.
@@ -15,6 +16,11 @@ export const HOLD_LINE_H = 20;
 /** Wysokość stopki do `bottom` przewijanej listy — liczona z tych samych warunków, co render stopki. */
 export function footerHeight(o: OrderView, holding: boolean): number {
   return (o.hasLane ? FOOTER_H_LANE : FOOTER_H) + (holding ? HOLD_LINE_H : 0);
+}
+
+/** `bottom` przewijanej listy jako CSS: wysokość stopki + nadwyżka wstawki paska Home ponad 22 px prototypu. */
+export function footerBottomCss(o: OrderView, holding: boolean): string {
+  return `calc(${footerHeight(o, holding)}px + max(0px, var(--sg-sab, 0px) - 22px))`;
 }
 
 /**
@@ -36,7 +42,8 @@ export function FacilityFooter({
   const { remainingMs } = useServerCountdown(holdExpiresAt, skewMs);
 
   return (
-    <div className="absolute bottom-0 left-0 right-0 flex flex-col gap-[14px] border-t border-sg-line bg-sg-canvas px-[16px] pb-[22px] pt-[14px]">
+    // Renderowana w slocie stopki arkusza (SheetFooter w Facility) — sama się nie pozycjonuje.
+    <div className="flex flex-col gap-[14px] border-t border-sg-line bg-sg-canvas px-[16px] pb-[max(22px,var(--sg-sab,0px))] pt-[14px]">
       <div className="flex items-baseline justify-between">
         <span className="flex flex-col gap-[2px]">
           <span className="text-[15px] text-sg-text-2">{o.totalLabel}</span>

@@ -3,7 +3,8 @@
 import { userMessage } from "@/lib/client";
 import { useResident } from "../state/store";
 import { ticketSections, type Tone, type TicketRow } from "../state/selectors";
-import { BottomNav } from "../sheet/BottomNav";
+import { BottomNav, NAV_H_CSS } from "../sheet/BottomNav";
+import { SheetFooter } from "../sheet/SheetFooter";
 import { Button } from "../ui/Button";
 import { SkeletonRow } from "../ui/Skeleton";
 import { cn } from "../../ui/cn";
@@ -11,7 +12,8 @@ import { cn } from "../../ui/cn";
 // „Moje bilety” (template.html l. 447–477). W prototypie wiersze były na sztywno i otwierały
 // nie ten bilet (np. Orlik otwierał furtkę Sali LO 103). Tu każdy wiersz pochodzi z GET /bookings
 // i otwiera DOKŁADNIE swoją rezerwację: furtka dla wejść z furtką, kod QR dla pozostałych.
-// Root z inset 0 i własnym tłem (jak w prototypie) przykrywa uchwyt arkusza — padding górny 64 px od krawędzi.
+// Root z inset 0 i własnym tłem (jak w prototypie) przykrywa uchwyt arkusza — padding górny 64 px od krawędzi
+// (--sg-top + 8: pod Dynamic Island w trybie standalone tyle, ile trzeba, w karcie Safari dokładnie 64).
 
 // Tailwind widzi tylko pełne nazwy klas w kodzie, więc ton → klasa przez stałą mapę (nie `text-sg-${tone}`).
 const TONE_CLASS: Record<Tone, string> = {
@@ -41,7 +43,7 @@ export function Tickets() {
 
   return (
     <div className="absolute inset-0 flex flex-col bg-sg-canvas animate-[sg-fade_260ms_ease]">
-      <div className="flex grow flex-col gap-[24px] overflow-y-auto px-[16px] pb-[12px] pt-[64px]">
+      <div className="flex grow flex-col gap-[24px] overflow-y-auto px-[16px] pb-[12px] pt-[calc(var(--sg-top,56px)_+_8px)]">
         <h1 data-sg-focus tabIndex={-1} className="outline-none m-0 text-[34px] font-[800] leading-[1.05] tracking-[-0.035em]">Moje bilety</h1>
 
         {!loggedIn ? (
@@ -137,7 +139,11 @@ export function Tickets() {
           </>
         )}
       </div>
-      <BottomNav active="tickets" />
+      {/* Miejsce pod nawigacją: przewijana lista kończy się nad nią (nawigacja jest w slocie stopki). */}
+      <div aria-hidden="true" className="shrink-0" style={{ height: NAV_H_CSS }} />
+      <SheetFooter className="animate-[sg-fade_260ms_ease]">
+        <BottomNav active="tickets" />
+      </SheetFooter>
     </div>
   );
 }

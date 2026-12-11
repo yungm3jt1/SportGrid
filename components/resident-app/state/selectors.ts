@@ -1026,8 +1026,12 @@ export function validityOf(g: BookingGroup, data: ResidentData): { from: number;
 
 export function ticketView(state: ResidentState, data: ResidentData, nowMs = data.nowMs): TicketView | null {
   const g = groupOf(state.ticketBookingId, data);
-  if (!g) return null;
-  const first = g.bookings[0];
+  // Bez katalogu grupa nie zna obiektu ani trybu zasobu — bilet z linku pokazałby „Obiekt · na wyłączność”
+  // dla biletu na basen. Do czasu wczytania katalogu TicketView pokazuje „Wczytujemy bilet”.
+  if (!g || !data.catalog) return null;
+  // Kod pokazujemy dla otwartej rezerwacji, nie „pierwszej z grupy”: dwa zakupy na ten sam termin tworzą
+  // jedną grupę, a useResidentData pobiera bilet tylko dla ticketBookingId — inaczej QR nigdy by się nie wczytał.
+  const first = g.bookings.find((b) => b.id === state.ticketBookingId) ?? g.bookings[0];
   const ticket = data.tickets.get(first.id);
   const v = validityOf(g, data);
   const past = v.until < nowMs;
@@ -1112,7 +1116,8 @@ export function gatePhase(state: ResidentState, data: ResidentData, nowMs = data
 export function gateView(state: ResidentState, data: ResidentData, nowMs = data.nowMs): GateView | null {
   const g = groupOf(state.ticketBookingId, data);
   const phase = gatePhase(state, data, nowMs);
-  if (!g || !phase) return null;
+  // Jak w ticketView: bez katalogu nazwa obiektu byłaby zastępcza („Obiekt”).
+  if (!g || !phase || !data.catalog) return null;
   const v = validityOf(g, data);
   const fromL = hhmm(new Date(v.from).toISOString());
   const untilL = hhmm(new Date(v.until).toISOString());
@@ -1185,11 +1190,27 @@ export interface MapPin {
   /** "home" = kropka + nazwa; "price" = pigułka z ceną; "facility" = biała pigułka z nazwą. */
   skin: "home" | "price" | "facility";
   label: string;
+  /** Krótka nazwa obiektu — etykieta kropki na mapie (warstwa WebGL) niezależnie od ekranu. */
+  name: string;
   selected: boolean;
   visible: boolean;
+  /**
+   * true = pinezka jako marker DOM (pigułka z ceną, obiekt na szczególe); false = kropka w warstwie WebGL.
+   * Przy ~35 obiektach DOM-owe markery (każdy to osobna warstwa kompozytora przesuwana co klatkę kamery)
+   * dławiłyby iPhone'a, więc DOM dostaje tylko to, co niesie tekst: najwyżej DOM_PIN_LIMIT cen + zaznaczony.
+   */
+  dom: boolean;
+  /**
+   * Kolejność pierwszeństwa pigułek, gdy na ekranie na siebie nachodzą (mniejsza = ważniejsza):
+   * zaznaczony wynik −1, potem najbliższe. Przegrana pigułka staje się kropką WebGL (ResidentMap).
+   */
+  priority: number;
   /** aria-label: "Basen ZS 105, 1,3 km" */
   aria: string;
 }
+
+/** Ile najbliższych wyników dostaje pigułkę z ceną (reszta = kropki WebGL, nadal klikalne). */
+export const DOM_PIN_LIMIT = 12;
 
 /** Pinezki na mapie dla bieżącego ekranu (prototyp `pins`). */
 export function mapPins(state: ResidentState, data: ResidentData, results?: ResultItem[]): MapPin[] {
@@ -1199,21 +1220,32 @@ export function mapPins(state: ResidentState, data: ResidentData, results?: Resu
   const inList = new Map(list.map((r) => [r.id, r]));
   const sel = s === "results" ? selectedResultId(state, list) : null;
   const focusId = detail ? (s === "ticket" || s === "gate" ? (groupOf(state.ticketBookingId, data)?.facilityId ?? null) : state.facilityId) : null;
+  // Pigułki dla najbliższych wyników (po odległości, nie po rankingu — bliskie leżą w kadrze i się nie nakładają).
+  const nearest = list
+    .map((r) => data.facilityById.get(r.id))
+    .filter((f): f is FacilityView => Boolean(f?.coords))
+    .sort((a, b) => a.distanceM - b.distanceM || a.id.localeCompare(b.id))
+    .map((f) => f.id);
+  const rank = new Map(nearest.map((id, i) => [id, i]));
+  const domIds = new Set(nearest.slice(0, DOM_PIN_LIMIT));
   return data.facilities
     .filter((f) => f.coords)
     .map((f) => {
       let skin: MapPin["skin"] = "home";
       let label = f.name;
       let visible = s === "home";
+      let dom = false;
       if (s === "results") {
         skin = "price";
         const r = inList.get(f.id);
         label = r?.price ?? "";
         visible = Boolean(r);
+        dom = visible && (domIds.has(f.id) || f.id === sel);
       }
       if (detail) {
         skin = "facility";
         visible = f.id === focusId;
+        dom = visible;
       }
       return {
         id: f.id,
@@ -1221,8 +1253,11 @@ export function mapPins(state: ResidentState, data: ResidentData, results?: Resu
         lng: f.coords!.lng,
         skin,
         label,
+        name: f.name,
         selected: s === "results" ? f.id === sel : detail && f.id === focusId,
         visible,
+        dom,
+        priority: f.id === sel || (detail && f.id === focusId) ? -1 : (rank.get(f.id) ?? Number.MAX_SAFE_INTEGER),
         aria: `${f.name}, ${f.distLabel}`,
       };
     });

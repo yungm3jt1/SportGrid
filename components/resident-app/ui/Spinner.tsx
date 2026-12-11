@@ -1,4 +1,8 @@
+"use client";
+
+import { useEffect, useRef, type RefObject } from "react";
 import { cn } from "../../ui/cn";
+import { prefersReducedMotion } from "../map/camera";
 
 // Trzy kręciołki z prototypu — różnią się rozmiarem, grubością i kolorem toru,
 // bo każdy stoi na innym tle. Zawsze aria-hidden: stan ogłasza tekst obok (np. "Rezerwujemy").
@@ -13,6 +17,26 @@ const VARIANTS = {
 
 export type SpinnerVariant = keyof typeof VARIANTS;
 
+/** Spokojne pulsowanie zamiast obrotu: 1,6 s, tylko przezroczystość. */
+const ESSENTIAL_PULSE: Keyframe[] = [{ opacity: 1 }, { opacity: 0.35 }, { opacity: 1 }];
+const ESSENTIAL_PULSE_MS = 1600;
+
+/**
+ * Wskaźnik postępu przy ograniczonym ruchu. Wyłącznik w resident.css zatrzymuje wszystkie animacje CSS,
+ * a zamrożony kręciołek wygląda jak zawieszona aplikacja. Ruch „niezbędny” (WCAG 2.3.3) zostaje,
+ * ale łagodny: pulsowanie przezroczystości przez Web Animations API (wyłącznik CSS go nie dotyczy).
+ */
+export function useEssentialMotion(ref: RefObject<HTMLElement | null>, active = true): void {
+  useEffect(() => {
+    const el = ref.current;
+    if (!active || !el || typeof el.animate !== "function" || !prefersReducedMotion()) return;
+    const anim = el.animate(ESSENTIAL_PULSE, { duration: ESSENTIAL_PULSE_MS, iterations: Infinity, easing: "ease-in-out" });
+    return () => anim.cancel();
+  }, [ref, active]);
+}
+
 export function Spinner({ variant = "on-light", className }: { variant?: SpinnerVariant; className?: string }) {
-  return <span aria-hidden="true" className={cn("block shrink-0 rounded-full box-border", VARIANTS[variant], className)} />;
+  const ref = useRef<HTMLSpanElement>(null);
+  useEssentialMotion(ref);
+  return <span ref={ref} aria-hidden="true" className={cn("block shrink-0 rounded-full box-border", VARIANTS[variant], className)} />;
 }

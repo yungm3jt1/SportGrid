@@ -95,6 +95,11 @@ export interface CameraInput {
   /** Obiekt pokazywany na ekranach szczegółu (facility/confirmed/ticket/gate). */
   focus: { id: string; at: LngLatTuple } | null;
   user: LngLatTuple;
+  /**
+   * O ile pasek u góry leży niżej niż w prototypie (--sg-top − 56 px): w trybie standalone pod
+   * Dynamic Island. 0 w karcie Safari. Bez tego pinezki mogłyby stanąć pod paskiem wyszukiwania.
+   */
+  topExtra?: number;
 }
 
 export interface CameraTarget {
@@ -134,6 +139,7 @@ const DETAIL: Screen[] = ["facility", "confirmed", "ticket", "gate"];
  */
 export function cameraFor(input: CameraInput): CameraTarget | null {
   const { screen, user } = input;
+  const extra = Math.max(0, Math.round(input.topExtra ?? 0));
 
   if (DETAIL.includes(screen)) {
     const f = input.focus;
@@ -142,9 +148,9 @@ export function cameraFor(input: CameraInput): CameraTarget | null {
     // Środek kadru = (844 + top - bottom) / 2 = 340 → bottom - top = 164;
     // przy top 88 daje bottom 252 (arkusz 96 + zapas na pinezkę i oddech).
     return {
-      key: `detail:${f.id}`,
+      key: `detail:${f.id}:${extra}`,
       bounds: boundsOf([user, f.at]),
-      padding: { top: 88, bottom: 252, left: 56, right: 56 },
+      padding: { top: 88 + extra, bottom: 252, left: 56, right: 56 },
       maxZoom: 16,
     };
   }
@@ -152,18 +158,18 @@ export function cameraFor(input: CameraInput): CameraTarget | null {
   if (screen === "results") {
     const sheet = input.resultsExpanded ? SHEET_HEIGHTS.resultsExpanded : SHEET_HEIGHTS.results;
     return {
-      key: `results:${input.pointsKey}:${sheet}`,
+      key: `results:${input.pointsKey}:${sheet}:${extra}`,
       bounds: boundsOf([user, ...input.points]),
-      padding: { top: TOP_BAR_BOTTOM + GAP_TOP, bottom: sheet + GAP_BOTTOM, left: SIDE, right: SIDE },
+      padding: { top: TOP_BAR_BOTTOM + GAP_TOP + extra, bottom: sheet + GAP_BOTTOM, left: SIDE, right: SIDE },
       maxZoom: 15.5,
     };
   }
 
   if (screen === "home") {
     return {
-      key: `home:${input.pointsKey}`,
+      key: `home:${input.pointsKey}:${extra}`,
       bounds: boundsOf([user, ...input.points]),
-      padding: { top: TOP_BAR_BOTTOM + GAP_TOP, bottom: SHEET_HEIGHTS.home + GAP_BOTTOM, left: SIDE, right: SIDE },
+      padding: { top: TOP_BAR_BOTTOM + GAP_TOP + extra, bottom: SHEET_HEIGHTS.home + GAP_BOTTOM, left: SIDE, right: SIDE },
       maxZoom: 15.5,
     };
   }

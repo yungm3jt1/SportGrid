@@ -12,6 +12,7 @@ import {
 } from "../state/selectors";
 import { Button } from "../ui/Button";
 import { ResultsSkeleton } from "../ui/Skeleton";
+import { SheetFooter } from "../sheet/SheetFooter";
 import { cn } from "../../ui/cn";
 
 // Arkusz wyników (396 px, po rozwinięciu 520 px). Pasek zapytania ("Pływanie" / "Dziś 18:00 · 2 osoby")
@@ -21,6 +22,13 @@ import { cn } from "../../ui/cn";
 
 /** Opóźnienie kolejnych wierszy (prototyp: n * 70 ms) — lista „wsypuje się” od góry. */
 const STAGGER_MS = 70;
+/** Z prawdziwymi obiektami lista bywa długa: od 7. wiersza bez dalszego czekania (wiersz 20 nie czeka 1,4 s). */
+const STAGGER_CAP = 6;
+
+/** Wysokość bloku CTA (12 + przycisk 56 + dół 30 lub wstawka paska Home) — tyle miejsca zostawia lista. */
+export const CTA_H_CSS = "calc(68px + max(30px, var(--sg-sab, 0px)))";
+/** Blok CTA w slocie stopki: kolory i odstępy jak w prototypie, dół rośnie do wstawki paska Home. */
+export const CTA_BLOCK = "bg-sg-canvas px-[16px] pb-[max(30px,var(--sg-sab,0px))] pt-[12px]";
 
 export function Results() {
   const { state, actions, data } = useResident();
@@ -73,11 +81,16 @@ export function Results() {
           ))}
 
         {state.resultsExpanded && !loading && !failed && list.length > 0 && (
-          <p className="mx-[12px] mb-0 mt-[14px] text-[13px] leading-[1.45] text-sg-text-2">{RESULTS_NOTE}</p>
+          // Notka pojawia się, gdy arkusz już rośnie (opóźnienie 120 ms), zamiast „wyskakiwać” w klatce 0.
+          <p className="mx-[12px] mb-0 mt-[14px] animate-[sg-fade_220ms_ease_120ms_both] text-[13px] leading-[1.45] text-sg-text-2">
+            {RESULTS_NOTE}
+          </p>
         )}
       </div>
 
-      <div className="px-[16px] pb-[30px] pt-[12px]">
+      {/* Miejsce pod CTA — samo CTA stoi w slocie stopki (przy dolnej krawędzi także w trakcie ruchu arkusza). */}
+      <div aria-hidden="true" className="shrink-0" style={{ height: CTA_H_CSS }} />
+      <SheetFooter className={`${CTA_BLOCK} animate-[sg-fade_260ms_ease]`}>
         {empty || failed ? (
           // Bez wyników CTA "Wybierz …" nie ma czego otworzyć — prowadzimy z powrotem do wyszukiwania.
           <Button className="w-full" onClick={actions.openSearch}>
@@ -94,7 +107,7 @@ export function Results() {
             {chooseLabel(state, data, list)}
           </Button>
         )}
-      </div>
+      </SheetFooter>
     </div>
   );
 }
@@ -108,13 +121,14 @@ function ResultRow({ item, index, on, onPick }: { item: ResultItem; index: numbe
       onClick={onPick}
       className={cn(
         "flex shrink-0 items-center gap-[12px] rounded-[8px] border-0 p-[12px] text-left text-sg-text",
-        "transition-[background,box-shadow] duration-[160ms] ease-[ease]",
+        // transform w liście: inaczej ugięcie .97 z reguły globalnej przyskakuje bez przejścia (iOS).
+        "transition-[transform,background,box-shadow] duration-[120ms,160ms,160ms] ease-[ease]",
         "animate-[sg-fade_320ms_ease_both]",
         // Zaznaczenie = biała ramka 2 px wewnątrz (inset), więc wiersz nie zmienia rozmiaru i lista nie skacze.
         on ? "bg-sg-surface shadow-[inset_0_0_0_2px_#F5F5F5]" : "bg-transparent",
       )}
       // Opóźnienie zależy od pozycji w liście, więc jest dynamiczne (inline style).
-      style={{ animationDelay: `${index * STAGGER_MS}ms` }}
+      style={{ animationDelay: `${Math.min(index, STAGGER_CAP) * STAGGER_MS}ms` }}
     >
       <span className="flex grow flex-col gap-[3px]">
         {item.top && <span className="text-[12px] font-[600] text-sg-text-2">Polecany</span>}
