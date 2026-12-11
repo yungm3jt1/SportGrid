@@ -1,22 +1,9 @@
 "use client";
 
-import { PageHeader } from "@/components/layout/StaffShell";
-import { ScheduleBoard } from "@/components/schedule/ScheduleBoard";
-import { ErrorState, SkeletonList } from "@/components/ui/States";
-import { useCatalog } from "@/lib/client/catalog";
+import { OccupancyScreen } from "@/components/control-screens/rest/OccupancyScreen";
 
-export default function OperatorSchedulePage() {
-  const catalog = useCatalog();
-  return (
-    <>
-      <PageHeader title="Harmonogram zbiorczy" description="Warstwa szkoły i MOSiR dla wszystkich pięciu obiektów pilotażu. Okna MOSiR i serwis dodaje operator; zajęcia szkolne — szkoła." />
-      {catalog.loading ? (
-        <SkeletonList rows={4} />
-      ) : catalog.error ? (
-        <ErrorState error={catalog.error} onRetry={catalog.refetch} />
-      ) : (
-        <ScheduleBoard facilities={catalog.data!.facilities} allowedTypes={["OPERATOR", "MAINTENANCE"]} />
-      )}
-    </>
-  );
+// G6: Obłożenie i rezerwacje — zakładka „Harmonogram zbiorczy” (realny ScheduleBoard: okna MOSiR, serwis, konflikty 409).
+// Adres /operator/schedule zostaje (linkują tu FacilityList/FacilityWizard, e2e screens 09).
+export default function Page() {
+  return <OccupancyScreen tab="schedule" />;
 }

@@ -25,3 +25,5 @@ lib/contracts/fixtures/*.full.json
 .next-build/
 .next-e2e/
 .next-demo/
+# wszystkie katalogi buildów Next (NEXT_DIST_DIR=.next-*)
+.next-*/

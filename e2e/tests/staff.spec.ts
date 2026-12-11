@@ -43,19 +43,32 @@ test.describe("szkoła", () => {
 });
 
 test.describe("operator", () => {
-  test("pulpit: KPI z danych, urządzenia, alerty", async ({ page }) => {
+  test("centrum dowodzenia: KPI, mapa z panelem obiektu, wykres, szanse i sieć pilotażowa", async ({ page }) => {
     const console = watchConsole(page);
     await loginAs(page, ACCOUNTS.operator);
     await page.goto("/operator");
-    await expect(page.getByRole("heading", { name: "Przegląd sieci" })).toBeVisible();
-    await expect(page.getByTestId("metric-today")).toContainText(/\d/);
-    // awaria kołowrotu basenu (seed) musi być widoczna w „Wymaga uwagi” — razem z planem B
-    const attention = page.locator("section", { has: page.getByRole("heading", { name: /Wymaga uwagi/ }) });
-    await expect(attention).toContainText("Kołowrót basenu");
+    await expect(page.getByRole("heading", { name: "Centrum dowodzenia", level: 1 })).toBeVisible();
+    // dane demonstracyjne zawsze widocznie oznaczone
+    await expect(page.getByText("Dane demonstracyjne").first()).toBeVisible();
+    await expect(page.getByText("Moc sieci teraz")).toBeVisible();
+    // mapa: klik w znacznik obiektu otwiera panel kontekstowy, ✕ go zamyka
+    await page.locator(".mk").first().click();
+    const panel = page.getByTestId("facility-panel");
+    await expect(panel).toBeVisible();
+    await panel.getByRole("button", { name: "Zamknij panel" }).click();
+    await expect(panel).toHaveCount(0);
+    // wykres: przełączenie na koszt energii
+    await page.getByRole("button", { name: "Koszt energii, 30 dni" }).click();
+    await expect(page.getByText("Suma 30 dni")).toBeVisible();
+    // tabela: filtr statusu
+    const table = page.locator("section", { has: page.getByRole("heading", { name: "Przegląd obiektów" }) });
+    await table.getByRole("button", { name: /^Krytyczne/ }).click();
+    await expect(table.locator("tbody tr")).toHaveCount(1);
+    // realny przegląd sieci pilotażowej (backend) zachowany pod spodem: awaria kołowrotu basenu + plan B
+    await page.getByRole("button", { name: "Pokaż przegląd sieci pilotażowej" }).click();
+    const attention = page.locator("#cc-pilot-body").getByRole("heading", { name: /^Wymaga uwagi/ }).locator("xpath=ancestor::section[1]");
+    await expect(attention).toContainText("Kołowrót basenu", { timeout: 45_000 });
     await expect(attention).toContainText("plan B");
-    // mapa sieci jest interaktywna: klik w obiekt otwiera panel kontekstowy
-    await page.locator(".sg-pin").first().click();
-    await expect(page.getByTestId("facility-panel")).toBeVisible();
     await expectNoHorizontalScroll(page);
     console.expectClean();
   });

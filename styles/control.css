@@ -1,0 +1,736 @@
+/*
+ * SPORTGRID CONTROL — panel operatora MOSiR (/operator), ciemny motyw 1:1 z zatwierdzonego projektu (Main.dc.html).
+ * Wszystkie klasy projektu (.btn, .card, .t, .in, .tag …) są ograniczone do `.sgc`, bo /app, /school i /municipal
+ * współdzielą globals.css — nic stąd nie może wyciec poza panel operatora.
+ * Warstwa `components`: wygrywa z preflightem Tailwinda (base), a klasy narzędziowe (utilities) wciąż mogą nadpisać.
+ * Reguły projektu przepisane dosłownie (wartości bez zaokrągleń); dodatki mają prefiks `sgc-` i komentarz.
+ */
+
+/* Fonty z projektu (Google Fonts → self-host). Własne nazwy rodzin, żeby nie podmienić „Inter” w innych częściach aplikacji. */
+@font-face {
+  font-family: "SGC Inter";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/vendor/fonts/sgc-inter-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "SGC Inter";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("/vendor/fonts/sgc-inter-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "SGC Geist Mono";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/vendor/fonts/sgc-geist-mono-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "SGC Geist Mono";
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url("/vendor/fonts/sgc-geist-mono-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* projekt: body{margin:0;background:#0A0A0B} — tylko gdy na stronie jest panel CONTROL */
+body:has(.sgc-root) {
+  background: #0a0a0b;
+}
+
+@layer components {
+  /* ── Reset projektu + neutralizacja bazy civic.css (Bricolage w h1/h2, cv11, zielony focus) ── */
+  .sgc,
+  .sgc * {
+    box-sizing: border-box;
+  }
+  .sgc {
+    font-family: "SGC Inter", Inter, system-ui, sans-serif;
+    font-size: 13px;
+    line-height: 1.45;
+    color: #ededef;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: normal;
+    letter-spacing: normal;
+  }
+  .sgc h1,
+  .sgc h2,
+  .sgc h3,
+  .sgc p {
+    margin: 0;
+  }
+  .sgc h1,
+  .sgc h2,
+  .sgc h3 {
+    font-family: inherit;
+    letter-spacing: inherit;
+  }
+  /* preflight Tailwinda ustawia svg{display:block}; projekt zakłada domyślne zachowanie przeglądarki */
+  .sgc svg {
+    display: inline;
+    vertical-align: baseline;
+  }
+  /* sgc: widoczny focus z klawiatury (kontrast na ciemnym tle) */
+  .sgc :focus-visible {
+    outline: 2px solid #ededef;
+    outline-offset: 2px;
+  }
+  /* linki: :where() → zerowa specyficzność, żeby .btn/.bp/.lnk/.rl wygrywały kolorem */
+  .sgc :where(a) {
+    color: #ededef;
+  }
+  .sgc :where(a):hover {
+    color: #ffffff;
+  }
+
+  /* ── Klasy projektu (Main.dc.html, linie 427–500) ── */
+  .sgc .mono {
+    font-family: "SGC Geist Mono", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+  .sgc .tn {
+    font-variant-numeric: tabular-nums;
+  }
+  .sgc .btn {
+    appearance: none;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid #2e2e33;
+    background: #161619;
+    color: #ededef;
+    font: 500 12.5px/1 "SGC Inter", Inter, system-ui, sans-serif;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .sgc .btn:hover {
+    background: #1f1f23;
+    border-color: #3a3a40;
+  }
+  .sgc .btn:disabled,
+  .sgc .btn[aria-disabled="true"] {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .sgc .bp {
+    background: #ededef;
+    color: #0a0a0b;
+    border-color: #ededef;
+  }
+  .sgc .bp:hover {
+    background: #ffffff;
+    border-color: #ffffff;
+    color: #0a0a0b;
+  }
+  .sgc .bg {
+    background: transparent;
+    border-color: transparent;
+    color: #a1a1aa;
+  }
+  .sgc .bg:hover {
+    background: #18181b;
+    border-color: transparent;
+    color: #ededef;
+  }
+  .sgc .bd {
+    background: transparent;
+    color: #f58a8a;
+    border-color: rgba(240, 99, 99, 0.35);
+  }
+  .sgc .bsm {
+    height: 24px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .sgc .card {
+    background: #111113;
+    border: 1px solid #222226;
+    border-radius: 8px;
+    min-width: 0;
+  }
+  .sgc .ch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 14px;
+    border-bottom: 1px solid #222226;
+    min-height: 42px;
+    flex-wrap: wrap;
+  }
+  .sgc .ct {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #ededef;
+  }
+  .sgc .lbl {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #8a8a93;
+  }
+  .sgc .mut {
+    color: #a1a1aa;
+  }
+  .sgc .dim {
+    color: #8a8a93;
+  }
+  .sgc .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 20px;
+    padding: 0 7px;
+    border-radius: 4px;
+    border: 1px solid #2a2a2f;
+    background: #141417;
+    color: #c9c9cf;
+    font-size: 11.5px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .sgc .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+    display: inline-block;
+  }
+  .sgc .in {
+    height: 30px;
+    width: 100%;
+    padding: 0 10px;
+    border-radius: 6px;
+    border: 1px solid #2a2a2f;
+    background: #0d0d0f;
+    color: #ededef;
+    font: 400 12.5px "SGC Inter", Inter, system-ui, sans-serif;
+    outline: none;
+  }
+  .sgc .in:focus {
+    border-color: #5a5a62;
+  }
+  /* sgc: focus z klawiatury dodatkowo pierścieniem (a11y), wygląd po kliknięciu jak w projekcie */
+  .sgc .in:focus-visible {
+    box-shadow: 0 0 0 1px #5a5a62;
+    outline: none;
+  }
+  .sgc .in::placeholder {
+    color: #7c7c85;
+  }
+  .sgc textarea.in {
+    height: auto;
+    padding: 8px 10px;
+    resize: vertical;
+    line-height: 1.45;
+  }
+  .sgc select.in {
+    cursor: pointer;
+  }
+  .sgc .seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid #222226;
+    border-radius: 7px;
+    background: #0d0d0f;
+  }
+  .sgc .seg button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 5px;
+    font: 500 12px "SGC Inter", Inter, system-ui, sans-serif;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sgc .seg button:hover {
+    color: #ededef;
+  }
+  .sgc .cnt {
+    font-family: "SGC Geist Mono", "Geist Mono", ui-monospace, monospace;
+    font-size: 11px;
+    color: #8a8a93;
+  }
+  .sgc .t {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    overflow: clip;
+    font-size: 12.5px;
+  }
+  .sgc .t th {
+    text-align: left;
+    font-weight: 500;
+    font-size: 11.5px;
+    color: #8a8a93;
+    padding: 8px 12px;
+    border-bottom: 1px solid #222226;
+    white-space: nowrap;
+  }
+  .sgc .t td {
+    padding: 8px 12px;
+    border-bottom: 1px solid #1a1a1e;
+    white-space: nowrap;
+    vertical-align: middle;
+  }
+  .sgc .t tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .sgc .t tbody tr:hover td {
+    background: #141417;
+  }
+  .sgc .t tfoot td {
+    border-top: 1px solid #2a2a2f;
+    font-weight: 600;
+  }
+  .sgc .thb {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    padding: 0;
+    cursor: pointer;
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+  }
+  .sgc .thb:hover {
+    color: #ededef;
+  }
+  .sgc .rl {
+    appearance: none;
+    border: 0;
+    background: none;
+    padding: 0;
+    color: #ededef;
+    font: 500 12.5px "SGC Inter", Inter, system-ui, sans-serif;
+    cursor: pointer;
+    text-align: left;
+    text-decoration: none;
+  }
+  .sgc .rl:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: #5a5a62;
+    color: #ededef;
+  }
+  .sgc .nv {
+    appearance: none;
+    border: 0;
+    width: 100%;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 500 13px "SGC Inter", Inter, system-ui, sans-serif;
+    cursor: pointer;
+    text-align: left;
+    background: transparent;
+    text-decoration: none;
+  }
+  .sgc .nv:hover {
+    background: #151518;
+    color: #ededef;
+  }
+  .sgc .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+    border-bottom: 1px solid #222226;
+  }
+  .sgc .tabs button,
+  .sgc .tabs a {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    height: 36px;
+    padding: 0 1px;
+    font: 500 13px "SGC Inter", Inter, system-ui, sans-serif;
+    cursor: pointer;
+    /* sgc: zakładki jako linki (?tab=) — wygląd jak przyciski projektu */
+    display: inline-flex;
+    align-items: center;
+    text-decoration: none;
+  }
+  .sgc .tg {
+    appearance: none;
+    border: 0;
+    width: 30px;
+    height: 18px;
+    border-radius: 9px;
+    padding: 2px;
+    display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+    flex: none;
+  }
+  .sgc .tg span {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    display: block;
+  }
+  .sgc .kpi {
+    padding: 11px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    border-left: 1px solid #1e1e22;
+  }
+  .sgc .kv {
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    line-height: 1.25;
+  }
+  .sgc .ks {
+    font-size: 11.5px;
+    color: #8a8a93;
+    line-height: 1.35;
+  }
+  .sgc .tag {
+    display: inline-flex;
+    align-items: center;
+    height: 16px;
+    font-size: 9.5px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 0 5px;
+    border-radius: 3px;
+    border: 1px solid;
+    white-space: nowrap;
+  }
+  .sgc .tm {
+    color: #6fd3a6;
+    border-color: rgba(70, 194, 142, 0.35);
+  }
+  .sgc .te {
+    color: #f0b45c;
+    border-color: rgba(232, 163, 61, 0.35);
+  }
+  .sgc .tp {
+    color: #9db8f5;
+    border-color: rgba(122, 162, 247, 0.45);
+    border-style: dashed;
+  }
+  .sgc .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .sgc .lnk {
+    appearance: none;
+    border: 0;
+    background: none;
+    padding: 0;
+    color: #c9c9cf;
+    font: 500 12px "SGC Inter", Inter, system-ui, sans-serif;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: #3a3a40;
+    text-underline-offset: 3px;
+  }
+  .sgc .lnk:hover {
+    color: #ffffff;
+  }
+  .sgc .opt {
+    appearance: none;
+    border: 1px solid #2a2a2f;
+    background: #111113;
+    color: #a1a1aa;
+    border-radius: 6px;
+    padding: 8px 10px;
+    font: 500 12.5px "SGC Inter", Inter, system-ui, sans-serif;
+    cursor: pointer;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .sgc .opt:hover {
+    border-color: #3a3a40;
+    color: #ededef;
+  }
+  .sgc .cb {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    border: 1.5px solid #4a4a52;
+    flex: none;
+    display: inline-block;
+  }
+  .sgc .fld {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .sgc .fl {
+    font-size: 12px;
+    color: #a1a1aa;
+    font-weight: 500;
+  }
+  .sgc .g2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+  }
+  .sgc .g3 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+  }
+  .sgc .kvl {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 7px 0;
+    border-bottom: 1px solid #1a1a1e;
+    font-size: 12.5px;
+  }
+  .sgc .kvl:last-child {
+    border-bottom: 0;
+  }
+  .sgc .mk {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    cursor: pointer;
+    padding: 0;
+    appearance: none;
+  }
+  .sgc .mkl {
+    position: absolute;
+    transform: translateY(-50%);
+    font-size: 11px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .sgc .ttl {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .sgc .scr {
+    overflow-x: auto;
+    /* integracja: tekst sr-only/caption w szerokiej tabeli nie ucieka poza pudełko (poziomy scroll strony) */
+    position: relative;
+  }
+  .sgc .kh {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3px 8px;
+    flex-wrap: wrap;
+  }
+  .sgc .g2f {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  /* ── sgc: szkielet (projekt: style inline korzenia, <aside>, <header>, <main>) ── */
+  .sgc-root {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    min-height: 900px;
+    background: #0a0a0b;
+  }
+  .sgc-aside {
+    flex: 1 1 232px;
+    max-width: 100%;
+    min-width: 0;
+    border-right: 1px solid #1c1c20;
+    background: #0c0c0e;
+    padding: 14px 10px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .sgc-col {
+    flex: 999 1 560px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .sgc-header {
+    min-height: 52px;
+    border-bottom: 1px solid #1c1c20;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 20px;
+    flex-wrap: wrap;
+    position: relative;
+    z-index: 20;
+    background: #0a0a0b;
+  }
+  .sgc-main {
+    padding: 20px 24px 48px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+  /* sgc: tekst tylko dla czytników ekranu (projekt: position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)) */
+  .sgc .sgc-sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  /* sgc: przycisk „Menu” tylko na wąskich ekranach (projekt nie ma media queries; pasek boczny i tak przechodzi nad treść) */
+  .sgc .sgc-menu-btn {
+    display: none;
+  }
+  /* sgc: popovery nie mogą wyjechać poza ekran 375 px */
+  .sgc .sgc-pop {
+    max-width: calc(100vw - 32px);
+  }
+  /* sgc: toast (projekt: div role=status position:fixed …) */
+  .sgc .sgc-toast {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 60;
+    max-width: 420px;
+    background: #ededef;
+    color: #0a0a0b;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-size: 12.5px;
+    font-weight: 500;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  }
+  .sgc .sgc-toast:empty {
+    display: none;
+  }
+}
+
+@media (max-width: 791px) {
+  .sgc .sgc-menu-btn {
+    display: inline-flex;
+  }
+  /* !important: <nav> i ramka demo mają display w stylu inline (jak w projekcie) */
+  .sgc .sgc-aside[data-nav-open="false"] .sgc-nav,
+  .sgc .sgc-aside[data-nav-open="false"] .sgc-demo-box {
+    display: none !important;
+  }
+  .sgc .sgc-aside {
+    border-right: 0;
+    border-bottom: 1px solid #1c1c20;
+  }
+}
+@media (max-width: 480px) {
+  .sgc .sgc-main {
+    padding: 16px 16px 40px;
+  }
+  .sgc .sgc-header {
+    padding: 8px 16px;
+  }
+  /* panel powiadomień/konta: na telefonie rozciągnięty pod paskiem górnym (kotwica = <header>, nie dzwonek) */
+  .sgc .sgc-pop-anchor {
+    position: static !important;
+  }
+  .sgc .sgc-notif-pop {
+    left: 16px !important;
+    right: 16px !important;
+    top: calc(100% - 4px) !important;
+    width: auto !important;
+    max-height: calc(100vh - 80px);
+    overflow: auto;
+  }
+  .sgc .sgc-toast {
+    left: 16px;
+    right: 16px;
+    max-width: none;
+  }
+}
+
+@layer components {
+  /*
+   * sgc-legacy: istniejące komponenty Tailwind (civic, jasny motyw) osadzone w CONTROL —
+   * te same klasy (bg-surface, text-ink, bg-brand text-white …), tokeny przemapowane na paletę CONTROL.
+   * Pełne wypełnienia (bg-brand, bg-danger, bg-ok) są jasne, a „white” ciemne → tekst na nich ma kontrast ≥ 4,5:1.
+   */
+  .sgc-legacy {
+    --color-canvas: #0a0a0b;
+    --color-surface: #111113;
+    --color-sunken: #0d0d0f;
+    --color-line: #222226;
+    --color-line-strong: #2e2e33;
+    --color-ink: #ededef;
+    --color-ink-muted: #a1a1aa;
+    --color-ink-subtle: #8a8a93;
+    --color-brand: #ededef;
+    --color-brand-hover: #ffffff;
+    --color-brand-soft: #1a1a1e;
+    --color-brand-ink: #ededef;
+    --color-night: #0c0c0e;
+    --color-night-2: #141417;
+    --color-night-line: #222226;
+    --color-night-ink: #ededef;
+    --color-night-muted: #a1a1aa;
+    --color-signal: #c9f04f;
+    --color-signal-soft: #1e2410;
+    --color-ok: #46c28e;
+    --color-ok-soft: #10201a;
+    --color-warn: #e8a33d;
+    --color-warn-soft: #241b0d;
+    --color-danger: #f06363;
+    --color-danger-soft: #2a1414;
+    --color-info: #7aa2f7;
+    --color-info-soft: #121a2b;
+    --color-layer-school: #b59cf8;
+    --color-layer-school-soft: #1e1830;
+    --color-layer-mosir: #46c28e;
+    --color-layer-mosir-soft: #10201a;
+    --color-layer-maintenance: #e8a33d;
+    --color-layer-maintenance-soft: #241b0d;
+    --color-white: #0a0a0b;
+    --font-sans: "SGC Inter", Inter, system-ui, sans-serif;
+    --font-display: "SGC Inter", Inter, system-ui, sans-serif;
+    --shadow-card: none;
+    --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.5);
+    --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.5);
+    color: #ededef;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .sgc .sgc-legacy svg {
+    display: block;
+    vertical-align: middle;
+  }
+  .sgc .sgc-legacy :where(a) {
+    color: inherit;
+  }
+}

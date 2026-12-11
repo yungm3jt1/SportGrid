@@ -1,3 +1,5 @@
 /* Design system Civic (Agent 1) — tokeny i baza w styles/civic.css (zawiera @import "tailwindcss"). */
 @import "../styles/civic.css";
 @import "../styles/resident.css";
+/* SPORTGRID CONTROL (panel operatora /operator) — wszystko ograniczone do .sgc. */
+@import "../styles/control.css";
