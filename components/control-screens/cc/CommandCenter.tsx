@@ -6,6 +6,7 @@
  * moc sieci, status Hali Globus, alerty i rejestr oszczędności. Poprawki: prawdziwy czas Europe/Warsaw
  * (tylko po stronie klienta), liczebniki, minus U+2212.
  */
+import { useState } from "react";
 import { Btn, DemoTag, FacilityMap, Kpi, KpiStrip, KPI_HATCH, MapLegend, sx, useControl, useNow } from "@/components/control-ui";
 import { N, PL, ZL, ZLauto, plural, pluralN, warsawClock, warsawLongDate } from "@/lib/demo/control/format";
 import { ConsumptionChart } from "./ConsumptionChart";
@@ -13,20 +14,19 @@ import { FacilitiesTable } from "./FacilitiesTable";
 import { MapSidePanel } from "./MapSidePanel";
 import { AttentionCard, OpportunitiesCard } from "./OpportunitiesCard";
 import { PilotNetwork } from "./PilotNetwork";
+import { LiveKpis, LiveMapCard, useLiveNetwork } from "./LiveNetwork";
 
-function Header() {
+function Header({ facN }: { facN: number | null }) {
   const ctl = useControl();
   const now = useNow(1000);
-  const facN = ctl.network.facN;
   return (
     <div style={sx("display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap")}>
       <div style={sx("display:flex;flex-direction:column;gap:3px;min-width:0")}>
         <div className="row" style={sx("gap:10px;flex-wrap:wrap")}>
           <h1 className="ttl">Centrum dowodzenia</h1>
-          <DemoTag />
         </div>
         <p className="mut">
-          Sieć MOSiR „Bystrzyca”: {pluralN(facN, PL.obiekt)} · stan na{" "}
+          Szkolne obiekty sportowe Lublina{facN != null ? `: ${pluralN(facN, PL.obiekt)}` : ""} · stan na{" "}
           {now ? (
             <>
               <span className="mono">{warsawClock(now)}</span>, {warsawLongDate(now)}
@@ -70,7 +70,7 @@ function NetworkKpis() {
 function FinanceKpis() {
   const { network: n, sums: s } = useControl();
   return (
-    <KpiStrip min={170} label="Finanse sieci">
+    <KpiStrip min={170} label="Finanse sieci (dane demonstracyjne)">
       <Kpi first label="Koszt energii dziś" tag="measured" value={ZL(n.eToday)} sub={`od 00:00, ${pluralN(n.measuredN, PL.obiekt)} z pomiarem`} />
       <Kpi label="Energia, grudzień" tag="measured" value={ZL(181920)} sub="plan 189 400 zł · −4,0 %" />
       <Kpi label="Oszczędności Q4" tag="measured" value={ZL(s.meas)} sub={`pomiar vs. linia bazowa; osobno ${ZLauto(s.est)} szacowanych`} live />
@@ -91,14 +91,14 @@ function FinanceKpis() {
 function MapCard() {
   const { state, setUi, facs } = useControl();
   return (
-    <section className="card" aria-labelledby="cc-map-h">
+    <section className="card" aria-labelledby="cc-demo-map-h">
       <div className="ch">
         <div className="row" style={sx("gap:10px")}>
-          <h2 className="ct" id="cc-map-h" style={{ margin: 0 }}>
-            Mapa obiektów
+          <h2 className="ct" id="cc-demo-map-h" style={{ margin: 0 }}>
+            Duże obiekty MOSiR
           </h2>
           <span className="dim" style={sx("font-size:12px")}>
-            Lublin · schemat poglądowy
+            schemat poglądowy (demo)
           </span>
         </div>
         <MapLegend />
@@ -113,10 +113,42 @@ function MapCard() {
   );
 }
 
+/** Nagłówek sekcji z danymi demonstracyjnymi (duże obiekty MOSiR, energia, finanse) — domyślnie zwinięta, żeby pulpit był czytelny. */
+function DemoSection({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  return (
+    <div className="row" style={sx("gap:10px;flex-wrap:wrap;margin-top:8px")}>
+      <button type="button" className="btn bsm" aria-expanded={open} onClick={onToggle}>
+        {open ? "Zwiń" : "Pokaż"}
+      </button>
+      <h2 className="ct" style={{ margin: 0 }}>
+        Energia, finanse i duże obiekty MOSiR
+      </h2>
+      <DemoTag />
+      <span className="dim" style={sx("font-size:12px")}>
+        model docelowy integracji z automatyką budynków — dane demonstracyjne
+      </span>
+    </div>
+  );
+}
+
 export function CommandCenter() {
+  const live = useLiveNetwork();
+  const [demoOpen, setDemoOpen] = useState(false);
   return (
     <div style={sx("display:flex;flex-direction:column;gap:16px;min-width:0")}>
-      <Header />
+      <Header facN={live.data ? live.data.catalog.facilities.length : null} />
+      <LiveKpis data={live.data ?? null} />
+      <LiveMapCard data={live.data ?? null} loading={live.loading} />
+      <DemoSection open={demoOpen} onToggle={() => setDemoOpen((v) => !v)} />
+      {demoOpen && <DemoBody />}
+      <PilotNetwork />
+    </div>
+  );
+}
+
+function DemoBody() {
+  return (
+    <>
       <NetworkKpis />
       <FinanceKpis />
       <div style={sx("display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start")}>
@@ -130,7 +162,6 @@ export function CommandCenter() {
         </div>
       </div>
       <FacilitiesTable />
-      <PilotNetwork />
-    </div>
+    </>
   );
 }

@@ -23,6 +23,9 @@ const HINTS: Record<string, string> = {
   "municipal-01": "Raport pilotażu i benchmark algorytmu — tylko odczyt.",
 };
 
+/** Role ukryte na ekranie wyboru konta (panel gminy zostaje w kodzie i pod /municipal, ale nie jest prezentowany). */
+const HIDDEN_ROLES = new Set<Role>(["MUNICIPAL"]);
+
 const ROLE_TONE: Record<Role, Tone> = { RESIDENT: "brand", SCHOOL: "info", OPERATOR: "ok", MUNICIPAL: "neutral" };
 
 export function DemoLogin() {
@@ -88,7 +91,7 @@ export function DemoLogin() {
               <ErrorState error={accounts.error} title="Nie udało się pobrać kont demo" onRetry={accounts.refetch} />
             ) : (
               <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {accounts.data!.map((u) => (
+                {accounts.data!.filter((u) => !HIDDEN_ROLES.has(u.role)).map((u) => (
                   <li key={u.id}>
                     <button
                       type="button"

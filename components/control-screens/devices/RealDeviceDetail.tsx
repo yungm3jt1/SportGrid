@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { formatDateTime, isApiError, type Facility } from "@/lib/client";
 import { useQuery } from "@/lib/client/hooks";
-import { AutomationsCard } from "@/components/control/AutomationsCard";
+import { RealAutomations } from "@/components/control-screens/automations/RealAutomations";
 import { DeviceConfigCard } from "@/components/control/DeviceConfigCard";
 import { controlApi, isTerminal, type ControlCommand, type ControlDeviceDetail, type ControlOutput } from "@/components/control/controlApi";
 import { ago, apiErrorText, commandStatusText, reasonText, reportedLabel, timeSec } from "@/components/control/shared";
@@ -154,9 +154,7 @@ export function RealDeviceDetail({ deviceId, facilities }: { deviceId: string; f
               <CommandsTable items={d.recentCommands} empty="Jeszcze nie wysłano żadnego polecenia." caption="Historia poleceń" />
             </Card>
 
-            <Legacy>
-              <AutomationsCard automations={d.automations} outputs={d.outputs} serverNow={d.serverNow} onChanged={onChanged} />
-            </Legacy>
+            <RealAutomations deviceId={d.device.id} outputs={d.outputs} onChanged={onChanged} />
             <Legacy>
               <DeviceConfigCard detail={d} facilities={facilities} onChanged={onChanged} />
             </Legacy>

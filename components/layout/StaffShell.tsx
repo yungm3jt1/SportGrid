@@ -4,9 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useSession } from "../auth/Session";
-import { cn } from "../ui/cn";
-import { BrandMark } from "./BrandMark";
-import { DemoDataBanner } from "./DemoDataBanner";
+import { Clock, UserBlock } from "../control-ui/Shell";
+import { Legacy } from "../control-ui/Page";
+import { DemoTag } from "../control-ui/Tag";
+import { useCatalog } from "@/lib/client/catalog";
 
 export interface NavItem {
   href: string;
@@ -19,168 +20,131 @@ export interface NavItem {
   group?: string;
 }
 
-function Icon({ children }: { children: ReactNode }) {
+function Icon({ children, on }: { children: ReactNode; on: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={on ? "#EDEDEF" : "#8A8A93"} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flex: "none" }}>
       {children}
     </svg>
   );
 }
 
+/** Znak SPORTGRID — ten sam co w panelu MOSiR (SPORTGRID CONTROL). */
+function Brand({ sub }: { sub: string }) {
+  return (
+    <>
+      <div
+        aria-hidden="true"
+        style={{ width: 24, height: 24, borderRadius: 6, background: "#EDEDEF", display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 2, padding: 5, flex: "none" }}
+      >
+        <span style={{ background: "#0A0A0B", borderRadius: 1 }} />
+        <span style={{ background: "#0A0A0B", borderRadius: 1 }} />
+        <span style={{ background: "#0A0A0B", borderRadius: 1 }} />
+        <span style={{ background: "#0A0A0B", borderRadius: 1, opacity: 0.35 }} />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.15 }}>
+        <span style={{ fontWeight: 700, fontSize: 13, letterSpacing: ".04em" }}>SPORTGRID</span>
+        <span className="mono" style={{ fontSize: 10, color: "#8A8A93", letterSpacing: ".14em" }}>
+          {sub}
+        </span>
+      </div>
+    </>
+  );
+}
+
 /**
- * Układ personelu (operator, szkoła, gmina): ciemny pas nawigacji 248 px z grupami (desktop, zwijany do ikon),
- * szuflada na mobile. Treść na ciepłym papierze; strona nigdy nie przewija się w poziomie.
+ * Układ personelu poza MOSiR (szkoła, gmina) — ta sama powłoka, paleta, typografia i komponenty co SPORTGRID CONTROL
+ * (klasy .sgc z styles/control.css). Treść stron (komponenty Tailwind) jest osadzona w Legacy, czyli z tokenami CONTROL.
  */
 export function StaffShell({ roleLabel, nav, children }: { roleLabel: string; nav: NavItem[]; children: ReactNode }) {
   const pathname = usePathname();
-  const { user, meta, logout } = useSession();
-  const [collapsed, setCollapsed] = useState(false);
-  const [drawer, setDrawer] = useState(false);
-
-  useEffect(() => setDrawer(false), [pathname]);
-  useEffect(() => {
-    if (!drawer) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setDrawer(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [drawer]);
+  const { user } = useSession();
+  const catalog = useCatalog();
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => setNavOpen(false), [pathname]);
 
   const isActive = (item: NavItem) => (item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`));
-
-  const navList = (compact: boolean) => (
-    <ul className="space-y-0.5">
-      {nav.map((item, i) => (
-        <li key={item.href}>
-          {item.group && item.group !== nav[i - 1]?.group && !compact && (
-            <p className={cn("px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-night-muted/80", i > 0 && "pt-5")}>{item.group}</p>
-          )}
-          {item.group && item.group !== nav[i - 1]?.group && compact && i > 0 && <hr className="mx-3 my-2 border-night-line" />}
-          <Link
-            href={item.href}
-            aria-current={isActive(item) ? "page" : undefined}
-            title={compact ? item.label : undefined}
-            className={cn(
-              "relative flex h-9 items-center gap-3 rounded-lg px-3 text-[14.5px] transition-colors",
-              isActive(item) ? "bg-night-2 font-medium text-white" : "text-night-muted hover:bg-night-2/60 hover:text-white",
-              compact && "justify-center px-0",
-            )}
-          >
-            {isActive(item) && <span aria-hidden="true" className="absolute inset-y-2 left-0 w-[3px] rounded-full bg-signal" />}
-            <Icon>{item.icon}</Icon>
-            <span className={cn(compact && "sr-only")}>{item.label}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-
-  const brand = (compact: boolean) => (
-    <div className={cn("flex h-16 items-center gap-2 px-4", compact && "justify-center px-0")}>
-      <BrandMark tone="dark" withName={!compact} />
-    </div>
-  );
-
-  const account = (
-    <div className="flex items-center gap-2.5 px-3 pb-2">
-      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-night-2 text-xs font-semibold text-night-ink">
-        {user.displayName
-          .replace(/\(.*\)/, "")
-          .split(/\s+/)
-          .filter(Boolean)
-          .slice(0, 2)
-          .map((w) => w[0])
-          .join("")}
-      </span>
-      <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-night-ink" title={user.displayName}>
-          {user.displayName.replace(/\s*\(konto demo\)/, "")}
-        </p>
-        <p className="text-xs text-night-muted">
-          {roleLabel} ·{" "}
-          <button type="button" onClick={logout} className="hover:text-white hover:underline">
-            Wyloguj
-          </button>
-        </p>
-      </div>
-    </div>
-  );
+  const current = nav.find(isActive);
+  const school = user.schoolId ? catalog.data?.schoolById.get(user.schoolId) : undefined;
+  const ownCount = user.schoolId ? (catalog.data?.facilities.filter((f) => f.schoolId === user.schoolId).length ?? 0) : 0;
+  const crumbRoot = user.role === "SCHOOL" ? "Szkoła" : roleLabel;
 
   return (
-    <div className="min-h-dvh">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-3 focus:py-2 focus:shadow-pop"
-      >
-        Przejdź do treści
-      </a>
-
-      <aside className={cn("fixed inset-y-0 left-0 z-30 hidden flex-col bg-night transition-[width] lg:flex", collapsed ? "w-16" : "w-[248px]")}>
-        {brand(collapsed)}
-        <nav aria-label="Nawigacja główna" className="flex-1 overflow-y-auto px-2.5 py-2">
-          {navList(collapsed)}
-        </nav>
-        <div className="border-t border-night-line p-2.5 pt-3">
-          {!collapsed && account}
-          <button
-            type="button"
-            onClick={() => setCollapsed((c) => !c)}
-            aria-expanded={!collapsed}
-            aria-label={collapsed ? "Rozwiń menu" : "Zwiń menu"}
-            className="flex h-8 w-full items-center justify-center rounded-md text-xs text-night-muted hover:bg-night-2 hover:text-white"
-          >
-            {collapsed ? "»" : "« Zwiń"}
+    <div className="sgc sgc-root" data-label={`SPORTGRID · ${roleLabel}`}>
+      <aside className="sgc-aside" data-nav-open={navOpen ? "true" : "false"} aria-label="Panel boczny">
+        <a href="#sgc-main" className="sgc-sr">
+          Przejdź do treści
+        </a>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "2px 6px" }}>
+          <Brand sub={user.role === "SCHOOL" ? "SZKOŁA" : "PANEL"} />
+          <button type="button" className="btn bg bsm sgc-menu-btn" style={{ marginLeft: "auto" }} aria-expanded={navOpen} aria-controls="sgc-nav" onClick={() => setNavOpen((v) => !v)}>
+            {navOpen ? "Zamknij menu" : "Menu"}
           </button>
         </div>
-      </aside>
-
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-2 bg-night px-3 text-night-ink lg:hidden">
-        <button
-          type="button"
-          onClick={() => setDrawer(true)}
-          aria-label="Otwórz menu"
-          aria-expanded={drawer}
-          className="grid size-10 place-items-center rounded-md hover:bg-night-2"
-        >
-          <Icon>
-            <path d="M4 6h16M4 12h16M4 18h16" />
-          </Icon>
-        </button>
-        <BrandMark tone="dark" />
-        <span className="truncate text-sm text-night-muted">· {roleLabel}</span>
-      </header>
-      {drawer && (
-        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
-          <button type="button" aria-label="Zamknij menu" className="absolute inset-0 bg-ink/40" onClick={() => setDrawer(false)} />
-          <div className="absolute inset-y-0 left-0 flex w-[272px] max-w-[85vw] flex-col bg-night shadow-pop">
-            {brand(false)}
-            <nav aria-label="Nawigacja główna" className="flex-1 overflow-y-auto px-2.5 py-2">
-              {navList(false)}
-            </nav>
-            <div className="border-t border-night-line p-2.5 pt-3">{account}</div>
-          </div>
+        <div style={{ border: "1px solid #1E1E22", borderRadius: 7, padding: "7px 9px", display: "flex", flexDirection: "column", gap: 1 }}>
+          <span style={{ fontSize: 12, fontWeight: 600 }}>{school?.name ?? roleLabel}</span>
+          <span style={{ fontSize: 11.5, color: "#8A8A93" }}>
+            {user.role === "SCHOOL" ? `Lublin · obiekty: ${ownCount} · pierwszeństwo w godzinach lekcji` : "Lublin · pilotaż Sport po dzwonku"}
+          </span>
         </div>
-      )}
-
-      <div className={cn("transition-[padding]", collapsed ? "lg:pl-16" : "lg:pl-[248px]")}>
-        <DemoDataBanner meta={meta} compact />
-        <main id="main" className="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
-          {children}
+        <nav id="sgc-nav" className="sgc-nav" aria-label="Nawigacja główna" style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+          {nav.map((item, i) => {
+            const on = isActive(item);
+            return (
+              <div key={item.href} style={{ display: "flex", flexDirection: "column" }}>
+                {item.group && item.group !== nav[i - 1]?.group && (
+                  <div className="lbl" style={{ padding: `${i > 0 ? 13 : 0}px 10px 4px` }}>
+                    {item.group}
+                  </div>
+                )}
+                <Link href={item.href} className="nv" aria-current={on ? "page" : undefined} style={on ? { background: "#1A1A1E", color: "#EDEDEF" } : { color: "#A1A1AA" }}>
+                  <Icon on={on}>{item.icon}</Icon>
+                  <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.label}</span>
+                </Link>
+              </div>
+            );
+          })}
+        </nav>
+        <div className="sgc-demo-box" style={{ marginTop: "auto", border: "1px dashed #2E2E33", borderRadius: 7, padding: "9px 10px", display: "flex", flexDirection: "column", gap: 4 }}>
+          <DemoTag style={{ alignSelf: "flex-start" }} />
+          <span style={{ fontSize: 11.5, color: "#A1A1AA", lineHeight: 1.4 }}>Dane syntetyczne (stałe ziarno). Rezerwacje, płatności i urządzenia działają na demonstracyjnym zbiorze danych.</span>
+        </div>
+      </aside>
+      <div className="sgc-col">
+        <header className="sgc-header">
+          <div className="row" style={{ fontSize: 13, minWidth: 0, flex: "1 1 220px" }}>
+            <span className="dim">{crumbRoot}</span>
+            <span style={{ color: "#3A3A40" }} aria-hidden="true">
+              /
+            </span>
+            <span style={{ fontWeight: 500 }} aria-current="page">
+              {current?.label ?? roleLabel}
+            </span>
+          </div>
+          <Clock />
+          <UserBlock />
+        </header>
+        <main id="sgc-main" className="sgc-main" tabIndex={-1}>
+          <Legacy style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>{children}</Legacy>
         </main>
       </div>
     </div>
   );
 }
 
-/** Nagłówek strony: tytuł + opis + akcje, zawijany na wąskich ekranach. */
+/** Nagłówek strony — typografia CONTROL (h1.ttl + opis .mut), ten sam co PageHead w panelu MOSiR. */
 export function PageHeader({ title, description, actions, eyebrow }: { title: string; description?: ReactNode; actions?: ReactNode; eyebrow?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div className="min-w-0">
-        {eyebrow && <div className="mb-1 text-sm text-ink-muted">{eyebrow}</div>}
-        <h1 className="text-2xl font-semibold tracking-tight text-ink sm:text-[28px]">{title}</h1>
-        {description && <p className="mt-1 max-w-3xl text-[15px] text-ink-muted">{description}</p>}
+    <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 4 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
+        {eyebrow && <div className="dim" style={{ fontSize: 12.5 }}>{eyebrow}</div>}
+        <h1 className="ttl">{title}</h1>
+        {description && <p className="mut" style={{ maxWidth: 820 }}>{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+      {actions && (
+        <div className="row" style={{ flexWrap: "wrap" }}>
+          {actions}
+        </div>
+      )}
     </div>
   );
 }

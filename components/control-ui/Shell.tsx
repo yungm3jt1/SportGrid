@@ -208,7 +208,7 @@ function TopBar() {
   );
 }
 
-function Clock() {
+export function Clock() {
   const now = useNow(1000);
   // render tylko po zamontowaniu (SSR: pusty) — brak rozjazdu hydratacji
   return (
@@ -391,7 +391,7 @@ function initials(name: string): string {
   return ((w[0]?.[0] ?? "") + (w[1]?.[0] ?? "")).toUpperCase() || "?";
 }
 
-function UserBlock() {
+export function UserBlock() {
   const { user, logout } = useSession();
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
