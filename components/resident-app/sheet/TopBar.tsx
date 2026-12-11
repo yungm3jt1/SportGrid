@@ -100,7 +100,7 @@ export function LocateButton() {
       type="button"
       aria-label="Pokaż moją lokalizację"
       onClick={() => actions.locate()}
-      className="absolute bottom-[calc(206px_+_var(--sg-sab-extra,0px))] right-[16px] flex size-[44px] items-center justify-center rounded-[8px] border-0 bg-sg-surface text-sg-text shadow-[0_6px_24px_rgba(0,0,0,0.55)] animate-[sg-in_200ms_ease_300ms_backwards]"
+      className="absolute bottom-[206px] right-[16px] flex size-[44px] items-center justify-center rounded-[8px] border-0 bg-sg-surface text-sg-text shadow-[0_6px_24px_rgba(0,0,0,0.55)] animate-[sg-in_200ms_ease_300ms_backwards]"
     >
       <Icon name="locate" />
     </button>

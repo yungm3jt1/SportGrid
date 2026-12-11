@@ -16,6 +16,9 @@ const SEARCH_TOP_GAP = 64;
 export function sheetHeightCss(h: SheetHeight): string {
   if (h === "full") return "100%";
   if (h === SHEET_HEIGHTS.search) return `min(${h}px, 100% - var(--sg-top, 56px) - ${SEARCH_TOP_GAP}px)`;
+  // Home kończy się dolną nawigacją, która sama wchodzi w strefę paska Home (BottomNav) —
+  // bez nadwyżki arkusz ma 186 px z prototypu także w PWA, a nawigacja nie wisi za wysoko.
+  if (h === SHEET_HEIGHTS.home) return `${h}px`;
   return `calc(${h}px + var(--sg-sab-extra, 0px))`;
 }
 
